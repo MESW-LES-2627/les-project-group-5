@@ -213,6 +213,7 @@ describe('SettingsStore saving and restoring', () => {
     store.setSensitivity(0.8);
 
     expect(JSON.parse(storage.value as string)).toEqual({
+      version: 1,
       hand: 'Left',
       cameraPreview: false,
       pitch: 'D',

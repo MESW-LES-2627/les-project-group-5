@@ -1,56 +1,38 @@
 import {
-  DEFAULT_SENSITIVITY,
-  PITCH_CLASSES,
-  ScaleType,
+  DEFAULT_PLAYER_SETTINGS,
+  fromSaved,
+  toSaved,
   type Handedness,
-  type PitchClass,
   type LayoutKind,
+  type PitchClass,
+  type PlayerSettings,
+  type ScaleType,
 } from '@instrument/domain';
 import type { SettingsStorage } from './SettingsStorage';
 import { CookieSettingsStorage } from './CookieSettingsStorage';
 
-const DEFAULT_HAND: Handedness = 'Right';
-const DEFAULT_CAMERA_PREVIEW = true;
-const DEFAULT_PITCH: PitchClass = 'C';
-const DEFAULT_SCALE: ScaleType = ScaleType.MAJOR;
-const DEFAULT_LAYOUT: LayoutKind = 'pad-grid';
+const DEFAULT_HAND = DEFAULT_PLAYER_SETTINGS.hand;
+const DEFAULT_CAMERA_PREVIEW = DEFAULT_PLAYER_SETTINGS.cameraPreview;
+const DEFAULT_PITCH = DEFAULT_PLAYER_SETTINGS.pitch;
+const DEFAULT_SCALE = DEFAULT_PLAYER_SETTINGS.scale;
+const DEFAULT_LAYOUT = DEFAULT_PLAYER_SETTINGS.layout;
+const DEFAULT_SENSITIVITY = DEFAULT_PLAYER_SETTINGS.sensitivity;
 
 type HandListener = (hand: Handedness) => void;
 type CameraPreviewListener = (visible: boolean) => void;
 
-const isPitchClass = (value: unknown): value is PitchClass =>
-  typeof value === 'string'
-  && (PITCH_CLASSES as readonly string[]).includes(value);
-
-/** Every layout kind. The Record type makes TypeScript fail if a new LayoutKind is added and missing here. */
-const LAYOUT_KIND_LOOKUP: Record<LayoutKind, true> = {
-  'pad-grid': true,
-  piano: true,
-};
-
-const isLayoutKind = (value: unknown): value is LayoutKind =>
-  typeof value === 'string' && Object.keys(LAYOUT_KIND_LOOKUP).includes(value);
-
 /**
- * Turns the saved text into an object, or returns null if there is nothing usable.
- * The text comes from a cookie the user can edit, so it may be broken JSON or JSON that
- * is not an object (such as `null`); reading fields from those would crash the app on start.
+ * Turns the saved text into a value, or null if it isn't JSON. The text comes from a cookie the user can edit;
+ * fromSaved() (domain) then forgives any missing or invalid setting.
  */
-const parseSaved = (raw: string | null): Record<string, unknown> | null => {
+const parseSaved = (raw: string | null): unknown => {
   if (!raw) return null;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+    return JSON.parse(raw);
   } catch {
     return null;
   }
 };
-
-/** A saved sensitivity clamped to 0..1, or the default if it is not a finite number. */
-const savedSensitivity = (value: unknown): number =>
-  typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(1, Math.max(0, value))
-    : DEFAULT_SENSITIVITY;
 
 /** Holds the player's settings. Pages report changes to it; the loop and the instrument page listen to it. */
 export class SettingsStore {
@@ -197,33 +179,30 @@ export class SettingsStore {
     return () => this.sensitivityListeners.delete(listener);
   }
 
+  /** All the settings at once, for saving them (cookie, account). */
+  get settings(): PlayerSettings {
+    return {
+      hand: this.current,
+      cameraPreview: this.currentCameraPreview,
+      pitch: this.currentPitch,
+      scale: this.currentScale,
+      layout: this.currentLayout,
+      sensitivity: this.currentSensitivity,
+    };
+  }
+
   private restore(): void {
-    const saved = parseSaved(this.storage.load());
-    if (!saved) return;
-    if (saved.hand === 'Left' || saved.hand === 'Right') {
-      this.current = saved.hand;
-    }
-    if (typeof saved.cameraPreview === 'boolean') {
-      this.currentCameraPreview = saved.cameraPreview;
-    }
-    this.currentPitch = isPitchClass(saved.pitch) ? saved.pitch : DEFAULT_PITCH;
-    this.currentScale = ScaleType.fromId(saved.scale) ?? DEFAULT_SCALE;
-    this.currentLayout = isLayoutKind(saved.layout)
-      ? saved.layout
-      : DEFAULT_LAYOUT;
-    this.currentSensitivity = savedSensitivity(saved.sensitivity);
+    // Forgiving: a missing or broken cookie, or one with old or invalid values, gives the defaults for those settings.
+    const saved = fromSaved(parseSaved(this.storage.load()));
+    this.current = saved.hand;
+    this.currentCameraPreview = saved.cameraPreview;
+    this.currentPitch = saved.pitch;
+    this.currentScale = saved.scale;
+    this.currentLayout = saved.layout;
+    this.currentSensitivity = saved.sensitivity;
   }
 
   private persist(): void {
-    this.storage.save(
-      JSON.stringify({
-        hand: this.current,
-        cameraPreview: this.currentCameraPreview,
-        pitch: this.currentPitch,
-        scale: this.currentScale.id,
-        layout: this.currentLayout,
-        sensitivity: this.currentSensitivity,
-      }),
-    );
+    this.storage.save(JSON.stringify(toSaved(this.settings)));
   }
 }
