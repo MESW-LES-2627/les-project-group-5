@@ -1,4 +1,9 @@
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type PasswordProblem } from '@instrument/domain';
+import {
+  checkPassword,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  type PasswordProblem,
+} from '@instrument/domain';
 import type { ResetPasswordAnswer } from '../api/ApiClient';
 import { appHeader } from './appHeader';
 
@@ -6,13 +11,14 @@ const PASSWORD_ERRORS: Record<PasswordProblem, string> = {
   'too-short': `Use at least ${PASSWORD_MIN_LENGTH} characters.`,
   'too-long': `Use at most ${PASSWORD_MAX_LENGTH} characters.`,
 };
-const INVALID_LINK_MESSAGE = 'This reset link is invalid or has expired.';
+const INVALID_LINK_MESSAGE = 'This link is invalid or has expired.';
 const FAILED_MESSAGE = 'Something went wrong. Check your connection and try again.';
 
 /** The page opened from a password reset email (US-E1-07). */
 export class ResetPasswordPage {
   private readonly form: HTMLFormElement;
   private readonly passwordInput: HTMLInputElement;
+  private readonly showPasswordButton: HTMLButtonElement;
   private readonly submitButton: HTMLButtonElement;
   private readonly passwordError: HTMLElement;
   private readonly formMessage: HTMLElement;
@@ -37,8 +43,11 @@ export class ResetPasswordPage {
               <p class="confirm-intro">Choose a password with ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters.</p>
               <div class="field">
                 <label for="reset-password">New password</label>
-                <input type="password" id="reset-password" name="password" autocomplete="new-password"
-                  aria-describedby="reset-password-error" required>
+                <div class="password-row">
+                  <input type="password" id="reset-password" name="password" autocomplete="new-password"
+                    aria-describedby="reset-password-error" required>
+                  <button type="button" class="show-password" aria-pressed="false">Show</button>
+                </div>
                 <small class="field-error" id="reset-password-error" role="alert"></small>
               </div>
               <p class="form-message" role="alert"></p>
@@ -53,6 +62,7 @@ export class ResetPasswordPage {
       </div>`;
     this.form = find(root, '.account-form');
     this.passwordInput = find(root, 'input[name="password"]');
+    this.showPasswordButton = find(root, '.show-password');
     this.submitButton = find(root, 'button[type="submit"]');
     this.passwordError = find(root, '#reset-password-error');
     this.formMessage = find(root, '.form-message');
@@ -60,12 +70,22 @@ export class ResetPasswordPage {
     this.sentMessage = find(root, '.sent-message');
     this.loginLink = find(root, '.login-link');
     this.requestLink = find(root, '.request-link');
+
+    this.showPasswordButton.addEventListener('click', () => {
+      const show = this.passwordInput.type === 'password';
+      this.passwordInput.type = show ? 'text' : 'password';
+      this.showPasswordButton.textContent = show ? 'Hide' : 'Show';
+      this.showPasswordButton.setAttribute('aria-pressed', String(show));
+    });
   }
 
   /** Clears passwords and results before showing a reset link in this tab. */
   reset(): void {
     this.form.reset();
     this.form.hidden = false;
+    this.passwordInput.type = 'password';
+    this.showPasswordButton.textContent = 'Show';
+    this.showPasswordButton.setAttribute('aria-pressed', 'false');
     this.passwordInput.setAttribute('aria-invalid', 'false');
     this.passwordError.textContent = '';
     this.formMessage.textContent = '';
@@ -83,6 +103,14 @@ export class ResetPasswordPage {
       this.passwordError.textContent = '';
       this.passwordInput.setAttribute('aria-invalid', 'false');
       this.formMessage.textContent = '';
+
+      const passwordProblem = checkPassword(this.passwordInput.value);
+      if (passwordProblem) {
+        this.passwordError.textContent = PASSWORD_ERRORS[passwordProblem];
+        this.passwordInput.setAttribute('aria-invalid', 'true');
+        return;
+      }
+
       this.submitButton.disabled = true;
 
       const answer = await handler(this.passwordInput.value);
