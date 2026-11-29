@@ -4,6 +4,7 @@ import { AccountEmails } from './AccountEmails';
 import { AccountService } from './AccountService';
 import { SessionService } from './SessionService';
 import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, RecordingEmailSender } from './testDoubles';
+import { fakeSettingsDependencies } from '../settings/testDoubles';
 
 const accounts = new InMemoryAccountRepository();
 const emailSender = new RecordingEmailSender();
@@ -12,6 +13,7 @@ const app = buildApp({
   database: { isOnline: async () => true },
   accounts: new AccountService(accounts, new FakePasswordHasher(), emailSender, new AccountEmails('https://app.example')),
   sessions: new SessionService(new InMemorySessionRepository(accounts), new FakePasswordHasher()),
+  ...fakeSettingsDependencies(),
   secureCookies: false,
 });
 afterAll(() => app.close());
