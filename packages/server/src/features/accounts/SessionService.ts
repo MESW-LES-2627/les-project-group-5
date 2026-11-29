@@ -1,6 +1,7 @@
 import { normalizeEmail } from '@instrument/domain';
 import type { PasswordHasher } from './PasswordHasher';
 import { createSecretToken, hashToken, isWellFormedToken } from './SecretToken';
+import type { SessionReader } from '../../shared/auth/CurrentUser';
 import type { SessionRepository, SessionUser } from './SessionRepository';
 
 /** How long a session lasts. After that, the person has to log in again. */
@@ -16,7 +17,7 @@ export type LogInResult =
   | { outcome: 'not-confirmed' };
 
 /** Logging in and out. Knows nothing about HTTP or cookies: the controller turns the token into a cookie. */
-export class SessionService {
+export class SessionService implements SessionReader {
   /**
    * A hash of a password nobody knows. When the email has no account, we still check the password against it,
    * so that answer takes as long as a wrong password for a real account.

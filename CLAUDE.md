@@ -25,3 +25,4 @@ Guidance for AI coding assistants in this repository. Product scope: `docs/itera
 5. Server: one folder per feature in `packages/server/src/features/<feature>/`, with `controller → service → repository` inside it. Services depend on repository interfaces. Features don't import each other; shared code goes in `shared/`. Only `Postgres*.ts` files and `shared/database/` import `pg`; only `*Controller.ts` and `app.ts` import Fastify (ESLint enforces both).
 6. The browser talks to the server only through `ApiClient`.
 7. Use a design pattern only where it has a real reason in the code.
+8. Server routes with a user's own data (settings, game progress...) use `requireUser` (`app.ts`) as `preHandler`, and take the user with `userOf(request)` (`shared/auth/`). Never take a user id from the URL or the body: the user always comes from the session (US-E2-05).

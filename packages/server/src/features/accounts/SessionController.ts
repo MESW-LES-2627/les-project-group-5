@@ -1,8 +1,6 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
+import { SESSION_COOKIE, userOf } from '../../shared/auth/CurrentUser';
 import type { SessionService } from './SessionService';
-
-/** The cookie that carries the session token. */
-export const SESSION_COOKIE = 'session';
 
 interface LogInBody {
   email: string;
@@ -20,6 +18,8 @@ export class SessionController {
   constructor(
     private readonly sessions: SessionService,
     private readonly secureCookies: boolean,
+    // Answers 401 when there is no valid session (see app.ts), so the route itself only handles a logged-in user.
+    private readonly requireUser: preHandlerAsyncHookHandler,
   ) {}
 
   register(app: FastifyInstance): void {
@@ -49,10 +49,8 @@ export class SessionController {
     );
 
     // GET /api/session: who is logged in. 401 without a valid session (US-E1-05).
-    app.get('/api/session', async (request, reply) => {
-      const user = await this.sessions.currentUser(request.cookies[SESSION_COOKIE]);
-      if (!user) return reply.code(401).send({ error: 'not-logged-in' });
-      return reply.code(200).send({ email: user.email });
+    app.get('/api/session', { preHandler: this.requireUser }, async (request, reply) => {
+      return reply.code(200).send({ email: userOf(request).email });
     });
 
     // DELETE /api/session: log out on this device only (US-E1-05).
