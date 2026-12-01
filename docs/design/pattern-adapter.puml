@@ -1,0 +1,56 @@
+@startuml
+' Look: soft colours, rounded corners, curved lines, small grey labels.
+skinparam shadowing false
+skinparam roundCorner 12
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam classFontStyle bold
+skinparam classAttributeFontSize 12
+skinparam ArrowColor #6B7280
+skinparam ArrowThickness 1.1
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #4B5563
+skinparam packageStyle rectangle
+skinparam packageBorderColor #9CA3AF
+skinparam noteBackgroundColor #FFFBEB
+skinparam noteBorderColor #D6C9A0
+skinparam noteFontSize 11
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #6B7280
+  StereotypeFontColor #6B7280
+}
+skinparam nodesep 45
+skinparam ranksep 45
+hide empty members
+title Adapter — hand tracking
+
+class InstrumentLoop <<Client>> {
+  - tracker : HandTracker
+  + tick(nowMs)
+}
+interface HandTracker <<Target>> {
+  + init() : Promise<void>
+  + detect(video, timestampMs) : TrackedHand[]
+}
+class MediaPipeHandTracker <<Adapter>> {
+  - landmarker : HandLandmarker
+  + init()
+  + detect(video, timestampMs)
+}
+class FakeHandTracker <<test double>> #F3F4F6 {
+  + setHands(hands)
+  + init()
+  + detect(video, timestampMs)
+}
+package "@mediapipe/tasks-vision" #FDF2F8 {
+  class HandLandmarker <<Adaptee>> #FFFFFF {
+    + detectForVideo(video, timestamp) : HandLandmarkerResult
+  }
+}
+InstrumentLoop -right-> HandTracker : uses
+MediaPipeHandTracker .up.|> HandTracker
+FakeHandTracker .up.|> HandTracker
+MediaPipeHandTracker -right-> HandLandmarker : translates result\nto TrackedHand
+@enduml

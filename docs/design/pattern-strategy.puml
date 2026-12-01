@@ -1,0 +1,54 @@
+@startuml
+' Look: soft colours, rounded corners, curved lines, small grey labels.
+skinparam shadowing false
+skinparam roundCorner 12
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam classFontStyle bold
+skinparam classAttributeFontSize 12
+skinparam ArrowColor #6B7280
+skinparam ArrowThickness 1.1
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #4B5563
+skinparam packageStyle rectangle
+skinparam packageBorderColor #9CA3AF
+skinparam noteBackgroundColor #FFFBEB
+skinparam noteBorderColor #D6C9A0
+skinparam noteFontSize 11
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #6B7280
+  StereotypeFontColor #6B7280
+}
+skinparam nodesep 45
+skinparam ranksep 45
+hide empty members
+title Strategy — note layouts
+
+class Instrument <<Context>> {
+  - layout : Layout
+  + setLayout(layout)
+  + update(controls)
+}
+interface Layout <<Strategy>> {
+  + regions(scale) : Region[]
+  + hitTest(point) : Degree | null
+}
+class PadGridLayout <<ConcreteStrategy>>
+class TwoColumnLayout <<ConcreteStrategy>>
+class PianoLayout <<ConcreteStrategy>>
+class SingleBoxLayout <<ConcreteStrategy>> #F3F4F6
+class "main.ts" as Main <<Client>> {
+  LAYOUTS : Record<LayoutKind, () => Layout>
+  applyLayout()
+}
+Instrument o-right-> Layout
+PadGridLayout .up.|> Layout
+TwoColumnLayout .up.|> Layout
+PianoLayout .up.|> Layout
+SingleBoxLayout .up.|> Layout
+Main .down.> Instrument : setLayout(...)
+Main .right.> Layout : chooses by setting\nand screen width
+note bottom of SingleBoxLayout : prototype, not a\nplayer choice today
+@enduml
