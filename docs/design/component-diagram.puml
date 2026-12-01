@@ -38,9 +38,10 @@ skinparam ranksep 55
 actor Player
 
 node "Browser" #EFF6FF {
-  component "Player App\n(instrument, settings,\nsign-up, email confirmation\nand login pages)" as App
+  component "Player App\n(instrument, game, settings\nand account pages)" as App
   component "Settings\n(SettingsStore)" as Set
-  component "Game\n(exercises, attempts)" as Ear <<planned>>
+  component "Settings Sync\n(SettingsSync)" as Sync
+  component "Game\n(exercises, attempts,\nmelody playback)" as Ear
   component "Instrument\n(layouts, scale, notes)" as Instr
   component "Hand Tracking" as Track
   component "Sound" as Sound
@@ -49,17 +50,21 @@ node "Browser" #EFF6FF {
 
 node "Vercel" #ECFDF5 {
   package "API (serverless function)" #F7FEF9 {
-    () "Health API\n(GET /api/health)" as HAPI
     () "Accounts API\n(REST)" as AAPI
-    () "Settings API\n(REST)" as SAPI
-    component "Health" as Health
-    component "Accounts\n(sign up,\nemail confirmation)" as Acc
+    () "Settings API\n(GET/PUT /api/settings)" as SAPI
+    () "Progress API\n(REST)" as PAPI
+    () "Health API\n(GET /api/health)" as HAPI
+    component "Accounts\n(sign up, confirmation,\npassword reset)" as Acc
     component "Login and logout\n(session cookie)" as Login
-    component "Settings\n(saved settings)" as SSet <<planned>>
-    () "DatabaseStatus" as DBS
+    component "Settings\n(saved settings)" as SSet
+    component "Game Progress\n(exercise attempts)" as GP
+    component "Health" as Health
+    component "Current user\n(shared/auth, requireUser)" as Auth
+    () "SessionReader" as SR
     () "EmailSender" as ES
+    () "DatabaseStatus" as DBS
     component "Database access\n(pg pool)" as DBA
-    component "Console Email Sender\n(writes to the log)" as Mail
+    component "Email senders\n(SMTP, or log\nwhen not configured)" as Mail
   }
   component "Static site\n(built web app)" as Site
 }
@@ -68,37 +73,46 @@ component "Webcam" as Cam <<external>>
 component "MediaPipe" as MP <<external>>
 component "Web Audio" as WA <<external>>
 database "Postgres\n(hosted on Supabase)" as PG #FDF2F8
-cloud "Email provider\n(planned)" as SMTP #FDF2F8
+cloud "Email provider\n(SMTP)" as SMTP #FDF2F8
 
 Player -down-> App : uses
 App .down.> Set
 App .down.> Ear
 App .down.> Instr
 App .down.> Client
+Sync .up.> Set : listens to changes
+Sync .down.> Client
 Ear .down.> Instr
 Ear .down.> Sound
+Ear .down.> Client
 Instr .down.> Track
 Instr .down.> Sound
 Track .down.> Cam
 Track .down.> MP
 Sound .down.> WA
 
-Client ..> HAPI
 Client ..> AAPI
 Client ..> SAPI
-HAPI -down- Health
+Client ..> PAPI
+Client ..> HAPI
 AAPI -down- Acc
 AAPI -down- Login
 SAPI -down- SSet
-SSet .left.> Login : current user
+PAPI -down- GP
+HAPI -down- Health
+SSet .down.> Auth : current user
+GP .down.> Auth : current user
+Auth .down.> SR
+Login -down- SR
 Health .down.> DBS
 DBS - DBA
 Acc .down.> DBA
 Login .down.> DBA
 SSet .down.> DBA
+GP .down.> DBA
 Acc .down.> ES
 Mail -left- ES
-Mail .down.> SMTP : to be replaced by
+Mail .down.> SMTP
 DBA -down-> PG : SQL
 Site .[norank].> App : serves
 @enduml

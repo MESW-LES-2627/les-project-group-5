@@ -1,0 +1,49 @@
+@startuml
+' Look: soft colours, rounded corners, curved lines, small grey labels.
+skinparam shadowing false
+skinparam roundCorner 12
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam classFontStyle bold
+skinparam classAttributeFontSize 12
+skinparam ArrowColor #6B7280
+skinparam ArrowThickness 1.1
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #4B5563
+skinparam packageStyle rectangle
+skinparam packageBorderColor #9CA3AF
+skinparam noteBackgroundColor #FFFBEB
+skinparam noteBorderColor #D6C9A0
+skinparam noteFontSize 11
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #6B7280
+  StereotypeFontColor #6B7280
+}
+skinparam nodesep 45
+skinparam ranksep 45
+hide empty members
+title Repository — saved settings (same shape in accounts, sessions and game progress)
+
+class SettingsService <<domain logic>> {
+  + load(userId)
+  + save(userId, body)
+}
+interface SettingsRepository <<Repository>> {
+  + find(userId) : SavedSettings | null
+  + save(userId, settings, savedAt)
+}
+class PostgresSettingsRepository <<data mapping>> {
+  - pool : Pool
+}
+class InMemorySettingsRepository <<test double>> #F3F4F6
+class "user_settings" as T <<table>> #FDF2F8
+class "createDependencies.ts" as Root <<composition root>>
+SettingsService -right-> SettingsRepository
+PostgresSettingsRepository .up.|> SettingsRepository
+InMemorySettingsRepository .up.|> SettingsRepository
+PostgresSettingsRepository -down-> T : hand-written SQL
+Root ..> PostgresSettingsRepository : creates
+Root ..> SettingsService : injects
+@enduml
