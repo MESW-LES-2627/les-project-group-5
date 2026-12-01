@@ -90,7 +90,7 @@ The full explanation, with the real-time pipeline step by step, is in the [devel
 │           ├── main.ts        # Composition root: reads config, creates the database pool, starts the server
 │           ├── app.ts         # buildApp(): creates the app with all routes (used by tests too)
 │           ├── config/        # env.ts: reads and checks .env values
-│           ├── shared/        # Code used by several features (database/createDatabasePool, email/ senders)
+│           ├── shared/        # Code used by several features (database/createDatabasePool, email/ senders, auth/ current user)
 │           └── features/
 │               └── health/    # HealthController, DatabaseStatus, PostgresDatabaseStatus
 ├── scripts/

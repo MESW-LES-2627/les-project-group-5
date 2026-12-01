@@ -21,6 +21,7 @@ export class SettingsPage {
   private readonly cameraPreviewInput: HTMLInputElement;
   private readonly serverStatus: HTMLElement;
   private readonly sensitivitySelector: HTMLInputElement;
+  private readonly saveProblem: HTMLElement;
 
   constructor(root: HTMLElement) {
     // The option values for the scale are indexes into SCALE_OPTIONS, so this works
@@ -44,6 +45,7 @@ export class SettingsPage {
             </div>
             <span class="status-light server-status">Server: checking…</span>
           </div>
+          <p class="form-message settings-save-problem" role="status" aria-live="polite"></p>
           <div class="settings-panel">
             <section>
               <div class="section-title">
@@ -107,6 +109,14 @@ export class SettingsPage {
     this.layoutSelector = find(root, '.layout-select');
     this.serverStatus = find(root, '.server-status');
     this.sensitivitySelector = find(root, '.sensitivity-slider');
+    this.saveProblem = find(root, '.settings-save-problem');
+  }
+
+  /** Tells a logged-in player that their last change could not be saved to the account (US-E5-07, NFR-11). */
+  showSaveProblem(visible: boolean): void {
+    this.saveProblem.textContent = visible
+      ? 'Your settings could not be saved to your account. They still apply on this page; the next change will try again.'
+      : '';
   }
 
   setServerStatus(online: boolean): void {
