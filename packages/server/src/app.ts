@@ -1,11 +1,19 @@
 import cookie from '@fastify/cookie';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type preHandlerAsyncHookHandler } from 'fastify';
 import { AccountController } from './features/accounts/AccountController';
 import type { AccountService } from './features/accounts/AccountService';
 import { SessionController } from './features/accounts/SessionController';
 import type { SessionService } from './features/accounts/SessionService';
 import { HealthController } from './features/health/HealthController';
 import type { DatabaseStatus } from './features/health/DatabaseStatus';
+import { SESSION_COOKIE, type CurrentUser, type SessionReader } from './shared/auth/CurrentUser';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** The logged-in user, set by requireUser. Null on routes that don't use it. Read it with userOf(). */
+    user: CurrentUser | null;
+  }
+}
 
 export interface AppDependencies {
   logger: boolean;
@@ -16,13 +24,29 @@ export interface AppDependencies {
   secureCookies: boolean;
 }
 
+/**
+ * Runs before every route with a user's own data (US-E2-05): `app.get(url, { preHandler: requireUser }, ...)`.
+ * Without a valid session it answers 401 and the route never runs. Otherwise it puts the user in request.user,
+ * so the route takes the user from the session, never from an id sent by the browser.
+ * Only routes that need it read the session, so routes like the health check don't ask the database.
+ */
+export function createRequireUser(sessions: SessionReader): preHandlerAsyncHookHandler {
+  return async (request, reply) => {
+    const user = await sessions.currentUser(request.cookies[SESSION_COOKIE]);
+    if (!user) return reply.code(401).send({ error: 'not-logged-in' });
+    request.user = user;
+  };
+}
+
 /** Builds the server with every feature's routes, without starting it. Tests use it directly, with no network. */
 export function buildApp(dependencies: AppDependencies): FastifyInstance {
   const app = Fastify({ logger: dependencies.logger });
   // Reads the Cookie header of each request into request.cookies, and lets routes set cookies.
   app.register(cookie);
+  app.decorateRequest('user', null);
+  const requireUser = createRequireUser(dependencies.sessions);
   new HealthController(dependencies.database).register(app);
   new AccountController(dependencies.accounts).register(app);
-  new SessionController(dependencies.sessions, dependencies.secureCookies).register(app);
+  new SessionController(dependencies.sessions, dependencies.secureCookies, requireUser).register(app);
   return app;
 }
