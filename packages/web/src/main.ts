@@ -58,6 +58,7 @@ const screens = [
   confirmEmailRoot,
   loginRoot,
   forgotPasswordRoot,
+  resetPasswordRoot,
   resendConfirmationRoot,
 ];
 root.append(...screens);
