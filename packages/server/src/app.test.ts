@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app';
 import { fakeAccountDependencies } from './features/accounts/testDoubles';
 import { fakeExerciseProgressService } from './features/gameProgress/testDoubles';
+import { fakeSettingsDependencies } from './features/settings/testDoubles';
 
 // App-wide behaviour only. Each feature tests its own routes next to its controller.
 const app = buildApp({
@@ -9,6 +10,7 @@ const app = buildApp({
   database: { isOnline: async () => true },
   ...fakeAccountDependencies(),
   exerciseProgress: fakeExerciseProgressService(),
+  ...fakeSettingsDependencies(),
 });
 afterAll(() => app.close());
 

@@ -33,13 +33,13 @@ describe('ExerciseProgressController', () => {
   it('records a failed attempt for the session owner', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/api/game-progress/12/attempts',
+      url: '/api/game-progress/2/attempts',
       cookies: auth,
       payload: { outcome: 'failed' },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      exerciseId: '12',
+      exerciseId: '2',
       status: 'in-progress',
       attempts: 1,
       attemptsInRound: 1,
@@ -50,13 +50,13 @@ describe('ExerciseProgressController', () => {
   it('restarts a replay without removing a completed result', async () => {
     const completed = await app.inject({
       method: 'POST',
-      url: '/api/game-progress/14/attempts',
+      url: '/api/game-progress/3/attempts',
       cookies: auth,
       payload: { outcome: 'completed' },
     });
     const restarted = await app.inject({
       method: 'POST',
-      url: '/api/game-progress/14/restart',
+      url: '/api/game-progress/3/restart',
       cookies: auth,
       payload: {},
     });
@@ -80,13 +80,31 @@ describe('ExerciseProgressController', () => {
       cookies: auth,
       payload: { outcome: 'failed' },
     });
+    const unknownExercise = await app.inject({
+      method: 'POST',
+      url: '/api/game-progress/999/attempts',
+      cookies: auth,
+      payload: { outcome: 'failed' },
+    });
     const invalidOutcome = await app.inject({
       method: 'POST',
-      url: '/api/game-progress/12/attempts',
+      url: '/api/game-progress/2/attempts',
       cookies: auth,
       payload: { outcome: 'unknown' },
     });
     expect(invalidId.statusCode).toBe(400);
+    expect(unknownExercise.statusCode).toBe(404);
     expect(invalidOutcome.statusCode).toBe(400);
+  });
+
+  it('rejects restarting an unknown exercise', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/game-progress/999/restart',
+      cookies: auth,
+      payload: {},
+    });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: 'exercise-not-found' });
   });
 });

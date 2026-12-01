@@ -3,6 +3,7 @@ import { buildApp } from '../../app';
 import type { DatabaseStatus } from './DatabaseStatus';
 import { fakeAccountDependencies } from '../accounts/testDoubles';
 import { fakeExerciseProgressService } from '../gameProgress/testDoubles';
+import { fakeSettingsDependencies } from '../settings/testDoubles';
 
 /** A database status that answers whatever the test chooses, so tests need no real database. */
 function fakeDatabase(online: boolean): DatabaseStatus {
@@ -14,12 +15,14 @@ const onlineApp = buildApp({
   database: fakeDatabase(true),
   ...fakeAccountDependencies(),
   exerciseProgress: fakeExerciseProgressService(),
+  ...fakeSettingsDependencies(),
 });
 const offlineApp = buildApp({
   logger: false,
   database: fakeDatabase(false),
   ...fakeAccountDependencies(),
   exerciseProgress: fakeExerciseProgressService(),
+  ...fakeSettingsDependencies(),
 });
 afterAll(async () => {
   await onlineApp.close();

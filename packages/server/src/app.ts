@@ -8,6 +8,8 @@ import { ExerciseProgressController } from './features/gameProgress/ExerciseProg
 import type { ExerciseProgressService } from './features/gameProgress/ExerciseProgressService';
 import { HealthController } from './features/health/HealthController';
 import type { DatabaseStatus } from './features/health/DatabaseStatus';
+import { SettingsController } from './features/settings/SettingsController';
+import type { SettingsService } from './features/settings/SettingsService';
 import { SESSION_COOKIE, type CurrentUser, type SessionReader } from './shared/auth/CurrentUser';
 
 declare module 'fastify' {
@@ -23,6 +25,7 @@ export interface AppDependencies {
   accounts: AccountService;
   sessions: SessionService;
   exerciseProgress: ExerciseProgressService;
+  settings: SettingsService;
   /** True when the app runs on https: the session cookie is then only sent encrypted. */
   secureCookies: boolean;
 }
@@ -52,5 +55,6 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
   new AccountController(dependencies.accounts).register(app);
   new SessionController(dependencies.sessions, dependencies.secureCookies, requireUser).register(app);
   new ExerciseProgressController(dependencies.exerciseProgress, requireUser).register(app);
+  new SettingsController(dependencies.settings, requireUser).register(app);
   return app;
 }

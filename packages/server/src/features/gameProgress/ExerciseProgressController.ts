@@ -43,6 +43,9 @@ export class ExerciseProgressController {
         },
       },
       async (request, reply) => {
+        if (!this.service.isKnownExercise(request.params.exerciseId)) {
+          return reply.code(404).send({ error: 'exercise-not-found' });
+        }
         const result = await this.service.recordAttempt(
           userOf(request).userId,
           request.params.exerciseId,
@@ -67,6 +70,9 @@ export class ExerciseProgressController {
         },
       },
       async (request, reply) => {
+        if (!this.service.isKnownExercise(request.params.exerciseId)) {
+          return reply.code(404).send({ error: 'exercise-not-found' });
+        }
         const result = await this.service.restart(userOf(request).userId, request.params.exerciseId);
         if (!result) return reply.code(409).send({ error: 'exercise-not-restartable' });
         return reply.code(200).send(result);

@@ -12,9 +12,14 @@ export interface ExerciseProgress {
   readonly bestAttempts: number | null;
 }
 
+export type ExerciseProgressTransition = (current: ExerciseProgress | null) => ExerciseProgress | null;
+
 /** Storage contract for a player's exercise results. */
 export interface ExerciseProgressRepository {
   listForUser(userId: string): Promise<readonly ExerciseProgress[]>;
-  recordAttempt(userId: string, exerciseId: string, outcome: AttemptOutcome): Promise<ExerciseProgress | null>;
-  restart(userId: string, exerciseId: string): Promise<ExerciseProgress | null>;
+  updateForExercise(
+    userId: string,
+    exerciseId: string,
+    transition: ExerciseProgressTransition,
+  ): Promise<ExerciseProgress | null>;
 }
