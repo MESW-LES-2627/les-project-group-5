@@ -125,6 +125,18 @@ export class InstrumentPage {
     this.selected = null;
   }
 
+  /** Highlights a note played by the exercise instead of one selected by the player's hand. */
+  highlightDegree(degree: Degree | null): void {
+    const cell = degree === null ? null : (this.cells.get(degree) ?? null);
+    if (cell === this.selected) {
+      cell?.classList.toggle('sounding', degree !== null);
+      return;
+    }
+    this.selected?.classList.remove('selected', 'sounding');
+    cell?.classList.add('selected', 'sounding');
+    this.selected = cell;
+  }
+
   /** Draws one piano key, but only maps in-scale keys to degrees that can be highlighted while playing. */
   private addPianoKey(key: PianoKey): void {
     const cell = document.createElement('div');
