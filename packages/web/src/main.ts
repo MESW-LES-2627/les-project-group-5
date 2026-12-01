@@ -25,6 +25,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { GamePage } from './pages/GamePage';
 import { loadExerciseConfigurations } from './exerciseData';
 import { GamePlaybackController } from './GamePlaybackController';
+import { GameProgressController } from './GameProgressController';
 import { SignUpPage } from './pages/SignUpPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { LoginPage } from './pages/LoginPage';
@@ -104,6 +105,7 @@ const showCurrentCells = () => {
   }
   page.showCells(layout, visibleScale());
 };
+gamePage.onExerciseChange(showCurrentCells);
 const signUpPage = new SignUpPage(signUpRoot);
 const confirmEmailPage = new ConfirmEmailPage(confirmEmailRoot);
 const loginPage = new LoginPage(loginRoot);
@@ -122,8 +124,8 @@ const loop = new InstrumentLoop(
 );
 const sound = new SoundOutput(synth, currentScale);
 loop.subscribe((frame) => {
-  // The hand loop pauses during playback; also keep empty Game states from using Instrument settings.
-  if (gamePage.isPlayingMelody || (gamePage.isVisible && !gamePage.hasExercise)) return;
+  // Allow stop frames through even after a result is complete so a held note can be released.
+  if (gamePage.isVisible && !gamePage.canRespond && frame.change.kind !== 'stop') return;
   sound.onFrame(frame);
 });
 loop.subscribe((frame) => {
@@ -155,6 +157,7 @@ syncGameMode();
 const handleRouteChange = () => {
   const instrumentVisible = onInstrument();
   const gameVisible = routePath() === '#/game' && loggedInEmail !== null;
+  if (!gameVisible) gameProgress.noteStopped();
   gamePlayback.syncRoute(instrumentVisible, gameVisible);
   showRoute();
   syncGameMode();
@@ -163,16 +166,15 @@ const handleRouteChange = () => {
 };
 addEventListener('hashchange', handleRouteChange);
 
-// The JSON file supplies the exercises. For now the Game page uses its first entry;
-// an empty list is valid and lets the page show its "No exercise loaded" state.
+// The JSON file supplies the exercises; player progress selects the first incomplete one.
 void loadExerciseConfigurations()
   .then((exercises) => {
-    gamePage.setExercise(exercises[0] ?? null);
+    gameProgress.setExercises(exercises);
     syncGameMode();
   })
   .catch((error: unknown) => {
     console.error('Could not load exercise configurations.', error);
-    gamePage.showLoadError(error instanceof Error ? error.message : String(error));
+    gameProgress.showExerciseLoadError(error instanceof Error ? error.message : String(error));
   });
 loop.subscribeError((error) => {
   console.error('Instrument tracking stopped unexpectedly.', error);
@@ -261,6 +263,15 @@ tracker.init().catch((error: unknown) => {
 // they are only needed for accounts and saved data.
 const SERVER_CHECK_INTERVAL_MS = 10_000;
 const api = new ApiClient();
+const gameProgress = new GameProgressController(api, gamePage, () => gamePlayback.stopCurrentNote());
+loop.subscribe((frame) => {
+  if (frame.change.kind === 'stop') {
+    gameProgress.noteStopped();
+    return;
+  }
+  if (!gamePage.canRespond || frame.change.kind !== 'start' || !gamePage.scale) return;
+  void gameProgress.acceptNote(gamePage.scale.noteNameOf(frame.change.degree));
+});
 const checkServer = async () => {
   const health = await api.checkHealth();
   page.setHealthStatus(health);
@@ -293,6 +304,11 @@ const showAccount = (email: string | null, syncRoute = true) => {
   for (const links of document.querySelectorAll<HTMLElement>('.user-links')) links.hidden = email === null;
   // The Game link is available only after the session check confirms a signed-in player.
   for (const link of document.querySelectorAll<HTMLElement>('.game-link')) link.hidden = email === null;
+  if (email === null) {
+    gameProgress.clearProgress();
+  } else {
+    void gameProgress.loadProgress();
+  }
   // A logged-in player who opens the login page goes to the instrument instead.
   if (email !== null && routePath() === '#/login') location.hash = '#/';
   else if (syncRoute) handleRouteChange();

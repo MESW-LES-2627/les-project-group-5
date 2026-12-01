@@ -4,6 +4,7 @@ import { AccountEmails } from './AccountEmails';
 import { AccountService } from './AccountService';
 import { SessionService } from './SessionService';
 import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, RecordingEmailSender } from './testDoubles';
+import { fakeExerciseProgressService } from '../gameProgress/testDoubles';
 
 const accounts = new InMemoryAccountRepository();
 const emailSender = new RecordingEmailSender();
@@ -21,6 +22,7 @@ const app = buildApp({
   ),
   sessions: new SessionService(new InMemorySessionRepository(accounts), new FakePasswordHasher()),
   secureCookies: false,
+  exerciseProgress: fakeExerciseProgressService(),
 });
 afterAll(() => app.close());
 

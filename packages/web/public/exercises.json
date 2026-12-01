@@ -2,9 +2,33 @@
   {
     "id": 1,
     "level": 1,
-    "title": "Exercise 1",
+    "title": "Level 1 - Exercise 1",
     "key": "C",
     "scale": "major",
     "sequence": ["C", "D"]
+  },
+  {
+    "id": 2,
+    "level": 1,
+    "title": "Level 1 - Exercise 2",
+    "key": "C",
+    "scale": "major",
+    "sequence": ["E", "G"]
+  },
+  {
+    "id": 3,
+    "level": 2,
+    "title": "Level 2 - Exercise 1",
+    "key": "C",
+    "scale": "major",
+    "sequence": ["C", "D", "E", "G"]
+  },
+  {
+    "id": 4,
+    "level": 2,
+    "title": "Level 2 - Exercise 2",
+    "key": "C",
+    "scale": "major",
+    "sequence": ["G", "E", "D", "C"]
   }
 ]

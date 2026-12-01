@@ -27,9 +27,14 @@ export class GamePlaybackController {
   cancel(): void {
     this.melody.cancel();
     this.gamePage.setPlaybackState('ready');
-    this.gamePage.setPlaybackNote(null);
     this.instrumentPage.highlightDegree(null);
     this.instrument.update(null);
+  }
+
+  stopCurrentNote(): void {
+    this.sound.stop();
+    this.instrument.update(null);
+    this.instrumentPage.highlightDegree(null);
   }
 
   syncRoute(instrumentVisible: boolean, gameVisible: boolean): void {
@@ -65,13 +70,12 @@ export class GamePlaybackController {
       this.instrument.update(null);
       this.sound.stop();
     }
-    this.gamePage.setPlaybackNote(null);
+    this.gamePage.showProgressMessage('');
     this.gamePage.setPlaybackState('playing');
     void this.melody.play(
       scale,
       degrees,
       (index) => {
-        this.gamePage.setPlaybackNote(index);
         const degree = index === null ? null : (degrees[index] ?? null);
         this.instrumentPage.highlightDegree(degree);
       },

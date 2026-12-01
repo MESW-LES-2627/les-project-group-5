@@ -6,6 +6,17 @@ export interface HealthStatus {
   database: boolean;
 }
 
+export type ExerciseProgressStatus = 'in-progress' | 'completed' | 'failed';
+export type ExerciseAttemptOutcome = 'completed' | 'failed';
+
+export interface ExerciseProgressResult {
+  exerciseId: string;
+  status: ExerciseProgressStatus;
+  attempts: number;
+  attemptsInRound: number;
+  bestAttempts: number | null;
+}
+
 const OFFLINE: HealthStatus = { server: false, database: false };
 
 /** Which sign-up fields the server rejected, and why (same words as the domain rules). */
@@ -37,6 +48,13 @@ export type LogInAnswer = { kind: 'logged-in'; email: string } | { kind: 'invali
  * was really sent, so it doesn't say whether the account exists. "failed": the server could not be reached.
  */
 export type ResendConfirmationAnswer = 'sent' | 'invalid-email' | 'failed';
+export type LoadExerciseProgressAnswer =
+  | { kind: 'loaded'; results: readonly ExerciseProgressResult[] }
+  | { kind: 'failed' };
+export type SaveExerciseProgressAnswer =
+  | { kind: 'saved'; result: ExerciseProgressResult }
+  | { kind: 'conflict' }
+  | { kind: 'failed' };
 
 const CONFIRM_EMAIL_ANSWERS: Record<number, ConfirmEmailAnswer> = { 200: 'confirmed', 410: 'expired', 400: 'invalid' };
 
@@ -155,6 +173,77 @@ export class ApiClient {
       return false;
     }
   }
+
+  /** Loads the signed-in player's saved exercise results. */
+  async loadExerciseProgress(): Promise<LoadExerciseProgressAnswer> {
+    try {
+      const response = await this.fetchFn('/api/game-progress');
+      if (!response.ok) return { kind: 'failed' };
+      const body: unknown = await response.json();
+      const results = (body as { results?: unknown } | null)?.results;
+      if (!Array.isArray(results) || !results.every(isExerciseProgressResult)) return { kind: 'failed' };
+      return { kind: 'loaded', results };
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
+
+  /** Records a completed or failed sequence attempt for the signed-in player. */
+  async recordExerciseAttempt(
+    exerciseId: string,
+    outcome: ExerciseAttemptOutcome,
+  ): Promise<SaveExerciseProgressAnswer> {
+    try {
+      const response = await this.fetchFn(`/api/game-progress/${encodeURIComponent(exerciseId)}/attempts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outcome }),
+      });
+      return await progressSaveAnswer(response);
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
+
+  /** Starts a fresh set of attempts after failure or before replaying a completed exercise. */
+  async restartExercise(exerciseId: string): Promise<SaveExerciseProgressAnswer> {
+    try {
+      const response = await this.fetchFn(`/api/game-progress/${encodeURIComponent(exerciseId)}/restart`, {
+        method: 'POST',
+      });
+      return await progressSaveAnswer(response);
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
+}
+
+async function progressSaveAnswer(response: Response): Promise<SaveExerciseProgressAnswer> {
+  if (response.status === 409) return { kind: 'conflict' };
+  if (!response.ok) return { kind: 'failed' };
+  const body: unknown = await response.json();
+  return isExerciseProgressResult(body) ? { kind: 'saved', result: body } : { kind: 'failed' };
+}
+
+function isExerciseProgressResult(value: unknown): value is ExerciseProgressResult {
+  if (typeof value !== 'object' || value === null) return false;
+  const result = value as Partial<ExerciseProgressResult>;
+  return typeof result.exerciseId === 'string' && isExerciseProgressStatus(result.status)
+    && isNonNegativeInteger(result.attempts) && isNonNegativeInteger(result.attemptsInRound)
+    && result.attemptsInRound <= 3
+    && isBestAttemptCount(result.bestAttempts);
+}
+
+function isExerciseProgressStatus(value: unknown): value is ExerciseProgressStatus {
+  return value === 'in-progress' || value === 'completed' || value === 'failed';
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function isBestAttemptCount(value: unknown): value is number | null {
+  return value === null || (isNonNegativeInteger(value) && value >= 1 && value <= 3);
 }
 
 /** The "email" field of a JSON answer, or null if it is missing. */
