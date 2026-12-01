@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AccountEmails } from './AccountEmails';
 import { AccountService, RESEND_MIN_DURATION_MS } from './AccountService';
 import { hashToken } from './SecretToken';
@@ -73,6 +73,17 @@ describe('AccountService.signUp', () => {
       expect(warning.text).toContain('https://app.example/#/login');
       expect(warning.text).toContain('https://app.example/#/forgot-password');
       expect(warning.text).not.toContain('confirm-email');
+    });
+
+    it('still hashes the password, so the answer takes as long as for a new email (US-E2-02)', async () => {
+      const { service } = setUp();
+      await service.signUp('ana@mail.com', PASSWORD);
+      const hash = vi.spyOn(FakePasswordHasher.prototype, 'hash');
+
+      await service.signUp('ana@mail.com', 'another long password');
+
+      expect(hash).toHaveBeenCalledWith('another long password');
+      hash.mockRestore();
     });
   });
 

@@ -36,12 +36,18 @@ export interface SmtpConfig {
 export function readConfig(defaultAppBaseUrl?: string): Config {
   const appBaseUrl = process.env.APP_BASE_URL || defaultAppBaseUrl;
   if (!appBaseUrl) throw new Error('Missing APP_BASE_URL: the address of the web app, used for the links in emails.');
+  const smtp = readSmtpConfig();
+  // Without SMTP, emails are written to the log, with their one-time links. That's fine on a developer's machine,
+  // but a deployed app (on https) must never put tokens in its logs (US-E2-02), so it doesn't start at all.
+  if (appBaseUrl.startsWith('https://') && !smtp) {
+    throw new Error('Email is not configured: set EMAIL_USER and EMAIL_PASS. A deployed app must not write emails to the log.');
+  }
   return {
     databaseUrl: requireEnv('DATABASE_URL'),
     appBaseUrl: appBaseUrl.replace(/\/+$/, ''),
     // On unless turned off on purpose, so a missing variable can never send the password unencrypted to Supabase.
     databaseSsl: process.env.DATABASE_SSL !== 'false',
-    smtp: readSmtpConfig(),
+    smtp,
   };
 }
 

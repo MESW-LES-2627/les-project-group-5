@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readSmtpConfig } from './env';
+import { readConfig, readSmtpConfig } from './env';
 
 // Clear every SMTP variable first, so a real packages/server/.env cannot change the results.
 function setEnv(values: { EMAIL_USER?: string; EMAIL_PASS?: string }): void {
@@ -36,5 +36,28 @@ describe('readSmtpConfig', () => {
       pass: 'app-password',
       from: 'me@gmail.com',
     });
+  });
+});
+
+describe('readConfig without email settings', () => {
+  it('writes emails to the log on a local address', () => {
+    setEnv({});
+    vi.stubEnv('APP_BASE_URL', '');
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    expect(readConfig('http://localhost:5173').smtp).toBeUndefined();
+  });
+
+  it('does not start a deployed app (https), so its log never gets the one-time links', () => {
+    setEnv({});
+    vi.stubEnv('APP_BASE_URL', '');
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    expect(() => readConfig('https://example.vercel.app')).toThrow('Email is not configured');
+  });
+
+  it('starts a deployed app when email is configured', () => {
+    setEnv({ EMAIL_USER: 'me@gmail.com', EMAIL_PASS: 'app-password' });
+    vi.stubEnv('APP_BASE_URL', 'https://example.vercel.app');
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    expect(readConfig().smtp?.user).toBe('me@gmail.com');
   });
 });
