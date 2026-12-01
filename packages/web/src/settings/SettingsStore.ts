@@ -51,6 +51,8 @@ export class SettingsStore {
     (sensitivity: number) => void
   >();
 
+  private readonly changeListeners = new Set<() => void>();
+
   constructor(
     private readonly storage: SettingsStorage = new CookieSettingsStorage(),
   ) {
@@ -143,6 +145,25 @@ export class SettingsStore {
     this.setSensitivity(DEFAULT_SENSITIVITY);
   }
 
+  /**
+   * Applies a whole set of settings at once (the ones saved in the account, US-E5-07).
+   * It reuses the setters, so the pages and the instrument update exactly as after a change by the player.
+   */
+  apply(settings: PlayerSettings): void {
+    this.setHand(settings.hand);
+    this.setCameraPreview(settings.cameraPreview);
+    this.setPitch(settings.pitch);
+    this.setScale(settings.scale);
+    this.setLayout(settings.layout);
+    this.setSensitivity(settings.sensitivity);
+  }
+
+  /** Tells the listener after any setting changes, whichever it is. Returns a function that removes the listener. */
+  subscribeChanges(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+
   /** Returns a function that removes the listener. */
   subscribe(listener: HandListener): () => void {
     this.listeners.add(listener);
@@ -202,7 +223,9 @@ export class SettingsStore {
     this.currentSensitivity = saved.sensitivity;
   }
 
+  /** Called by every setter after a real change: saves the cookie and tells the change listeners. */
   private persist(): void {
     this.storage.save(JSON.stringify(toSaved(this.settings)));
+    for (const listener of [...this.changeListeners]) listener();
   }
 }

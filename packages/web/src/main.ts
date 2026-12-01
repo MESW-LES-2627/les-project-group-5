@@ -21,6 +21,7 @@ import { InstrumentLoop } from './instrument/InstrumentLoop';
 import { InstrumentPage } from './pages/InstrumentPage';
 import { MediaPipeHandTracker } from './tracking/MediaPipeHandTracker';
 import { SettingsStore } from './settings/SettingsStore';
+import { SettingsSync } from './settings/SettingsSync';
 import { SettingsPage } from './pages/SettingsPage';
 import { GamePage } from './pages/GamePage';
 import { loadExerciseConfigurations } from './exerciseData';
@@ -29,6 +30,8 @@ import { SignUpPage } from './pages/SignUpPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { LoginPage } from './pages/LoginPage';
 import { ResendConfirmationPage } from './pages/ResendConfirmationPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 // Composition root: the only place that creates the concrete classes and connects them.
 // Everything else receives what it needs through its constructor.
@@ -48,12 +51,16 @@ const signUpRoot = document.createElement('div');
 const confirmEmailRoot = document.createElement('div');
 const loginRoot = document.createElement('div');
 const resendConfirmationRoot = document.createElement('div');
+const forgotPasswordRoot = document.createElement('div');
+const resetPasswordRoot = document.createElement('div');
 const screens = [
   instrumentRoot,
   settingsRoot,
   signUpRoot,
   confirmEmailRoot,
   loginRoot,
+  forgotPasswordRoot,
+  resetPasswordRoot,
   resendConfirmationRoot,
 ];
 root.append(...screens);
@@ -67,6 +74,8 @@ const ROUTES: Record<string, HTMLElement> = {
   '#/confirm-email': confirmEmailRoot,
   '#/login': loginRoot,
   '#/resend-confirmation': resendConfirmationRoot,
+  '#/forgot-password': forgotPasswordRoot,
+  '#/reset-password': resetPasswordRoot,
 };
 const routePath = (): string => location.hash.split('?')[0];
 const routeParameter = (name: string): string => new URLSearchParams(location.hash.split('?')[1] ?? '').get(name) ?? '';
@@ -108,6 +117,8 @@ const signUpPage = new SignUpPage(signUpRoot);
 const confirmEmailPage = new ConfirmEmailPage(confirmEmailRoot);
 const loginPage = new LoginPage(loginRoot);
 const resendConfirmationPage = new ResendConfirmationPage(resendConfirmationRoot);
+const forgotPasswordPage = new ForgotPasswordPage(forgotPasswordRoot);
+const resetPasswordPage = new ResetPasswordPage(resetPasswordRoot);
 const tracker = new MediaPipeHandTracker();
 const synth = new WebAudioSynth();
 const camera = new Camera();
@@ -261,6 +272,8 @@ tracker.init().catch((error: unknown) => {
 // they are only needed for accounts and saved data.
 const SERVER_CHECK_INTERVAL_MS = 10_000;
 const api = new ApiClient();
+// While logged in, the settings are loaded from and saved to the account (US-E5-07).
+const settingsSync = new SettingsSync(settings, api, (visible) => settingsPage.showSaveProblem(visible));
 const checkServer = async () => {
   const health = await api.checkHealth();
   page.setHealthStatus(health);
@@ -283,10 +296,27 @@ addEventListener('hashchange', () => {
   if (currentScreen() === resendConfirmationRoot) resendConfirmationPage.reset();
 });
 
+forgotPasswordPage.onSubmit((email) => api.requestPasswordReset(email));
+addEventListener('hashchange', () => {
+  if (currentScreen() === forgotPasswordRoot) forgotPasswordPage.reset();
+});
+
+resetPasswordPage.onSubmit((password) => api.resetPassword(routeParameter('token'), password));
+addEventListener('hashchange', () => {
+  if (currentScreen() === resetPasswordRoot) resetPasswordPage.reset();
+});
+
 // ---------- Logging in and out (US-E1-04, US-E1-05) ----------
+
+/** Starts loading and saving the account's settings when a player logs in, and stops it when they leave. */
+const syncAccountSettings = (email: string | null) => {
+  if (email === null) settingsSync.stop();
+  else if (loggedInEmail === null) void settingsSync.start();
+};
 
 /** Shows "Log in / Sign up" to a guest and "Log out" to a logged-in player, in every page's header. */
 const showAccount = (email: string | null, syncRoute = true) => {
+  syncAccountSettings(email);
   loggedInEmail = email;
   accountStatusResolved = true;
   for (const links of document.querySelectorAll<HTMLElement>('.guest-links')) links.hidden = email !== null;
@@ -300,7 +330,7 @@ const showAccount = (email: string | null, syncRoute = true) => {
 
 // After logging in, the player goes back to the page they were on before opening the login page.
 // Account pages are not worth going back to, so those lead to the instrument.
-const NO_RETURN_ROUTES = new Set(['#/login', '#/sign-up', '#/confirm-email', '#/resend-confirmation']);
+const NO_RETURN_ROUTES = new Set(['#/login', '#/sign-up', '#/confirm-email', '#/resend-confirmation', '#/forgot-password', '#/reset-password']);
 let returnTo = '#/';
 addEventListener('hashchange', (event) => {
   if (routePath() !== '#/login') return;
@@ -326,6 +356,8 @@ document.addEventListener('click', async (event) => {
   if (!(event.target instanceof Element) || !event.target.closest('.log-out')) return;
   if (!(await api.logOut())) return;
   // Back to a guest with the default settings, on the instrument page (US-E1-05).
+  // Stop saving to the account first, or the defaults would be saved there.
+  settingsSync.stop();
   settings.reset();
   location.hash = '#/';
   showAccount(null, false);

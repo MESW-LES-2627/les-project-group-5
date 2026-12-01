@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from './SettingsStore';
-import { ScaleType } from '@instrument/domain';
+import { DEFAULT_PLAYER_SETTINGS, ScaleType, type PlayerSettings } from '@instrument/domain';
 import type { SettingsStorage } from './SettingsStorage';
 
 class MemoryStorage implements SettingsStorage {
@@ -303,5 +303,64 @@ describe('SettingsStore saving and restoring', () => {
     store.setHand('Left');
     store.reset();
     expect(JSON.parse(storage.value as string).hand).toBe('Right');
+  });
+});
+
+describe('SettingsStore.apply', () => {
+  const saved: PlayerSettings = {
+    hand: 'Left',
+    cameraPreview: false,
+    pitch: 'F#',
+    scale: ScaleType.NATURAL_MINOR,
+    layout: 'piano',
+    sensitivity: 0.3,
+  };
+
+  it('applies every setting and tells their listeners', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const layoutListener = vi.fn();
+    store.subscribeLayout(layoutListener);
+
+    store.apply(saved);
+
+    expect(store.settings).toEqual(saved);
+    expect(layoutListener).toHaveBeenCalledWith('piano');
+  });
+
+  it('also saves them in the cookie', () => {
+    const storage = new MemoryStorage();
+    new SettingsStore(storage).apply(saved);
+    expect(JSON.parse(storage.value as string).pitch).toBe('F#');
+  });
+});
+
+describe('SettingsStore.subscribeChanges', () => {
+  it('tells the listener after any setting changes', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const listener = vi.fn();
+    store.subscribeChanges(listener);
+
+    store.setHand('Left');
+    store.setSensitivity(0.8);
+
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not tell the listener when nothing changes', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const listener = vi.fn();
+    store.subscribeChanges(listener);
+
+    store.apply(DEFAULT_PLAYER_SETTINGS);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('stops telling the listener after unsubscribe', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const listener = vi.fn();
+    store.subscribeChanges(listener)();
+    store.setHand('Left');
+    expect(listener).not.toHaveBeenCalled();
   });
 });
