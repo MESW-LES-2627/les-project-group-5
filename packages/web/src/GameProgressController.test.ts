@@ -73,6 +73,8 @@ class TestProgressView {
     if (exercise) this.canRespond = true;
   }
 
+  setExerciseList(): void {}
+
   setAttemptCount(count: number): void {
     this.attempts = count;
   }
@@ -241,7 +243,7 @@ describe('GameProgressController', () => {
     expect(page.message).toBe('Exercise complete. Release the last note to continue.');
     controller.noteStopped();
     expect(page.exercise?.id).toBe(1);
-    expect(page.completionFeedback).toBe('Exercise complete!');
+    expect(page.completionFeedback).toBe('Exercise complete! ★★★ (3 out of 3 stars)');
     await vi.advanceTimersByTimeAsync(2500);
     expect(stoppedNotes).toBe(0);
     expect(page.exercise?.id).toBe(2);
@@ -281,7 +283,7 @@ describe('GameProgressController', () => {
     });
     await save;
 
-    expect(page.completionFeedback).toBe('Exercise complete!');
+    expect(page.completionFeedback).toBe('Exercise complete! ★★★ (3 out of 3 stars)');
     expect(page.exercise?.id).toBe(1);
     await vi.advanceTimersByTimeAsync(2500);
     expect(page.exercise?.id).toBe(2);

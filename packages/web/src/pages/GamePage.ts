@@ -1,10 +1,10 @@
 import { Scale } from '@instrument/domain';
-import type { ExerciseProgressStatus } from '../api/ApiClient';
+import type { ExerciseProgressStatus, ExerciseProgressResult } from '../api/ApiClient';
 import type { GameExercise } from '../exerciseData';
 import { GameCompletionFeedback } from './GameCompletionFeedback';
 import { GameLevelNavigation, type GameLevelNavigationState } from './GameLevelNavigation';
 import { GameProgressIndicators } from './GameProgressIndicators';
-
+import { availableLevels, isLevelUnlocked } from '../GameProgress';
 /** Adds exercise controls to the shared instrument stage without creating another camera surface. */
 export class GamePage {
   private exercise: GameExercise | null = null;
@@ -25,6 +25,7 @@ export class GamePage {
   private restartHandler: (() => void) | null = null;
   private progressRetryHandler: (() => void) | null = null;
   private progressStatus: ExerciseProgressStatus | null = null;
+  private readonly exerciseList: HTMLElement;
 
   constructor(root: HTMLElement) {
     this.stageArea = find(root, '.stage-area');
@@ -37,6 +38,11 @@ export class GamePage {
     this.controls.setAttribute('aria-label', 'Exercise controls');
     const stage = find(root, '.stage');
     stage.append(this.controls);
+    this.exerciseList = document.createElement('section');
+    this.exerciseList.className = 'game-exercise-list';
+    this.exerciseList.hidden = true;
+    this.exerciseList.setAttribute('aria-label', 'Exercise overview');
+    this.stageArea.before(this.exerciseList);
     this.controls.addEventListener('click', (event) => this.handleControlsClick(event));
     this.levelNavigation = new GameLevelNavigation(stage);
     this.completionFeedback = new GameCompletionFeedback(stage);
@@ -83,6 +89,54 @@ export class GamePage {
 
   setLevelNavigation(state: GameLevelNavigationState | null): void {
     this.levelNavigation.setState(state);
+  }
+
+  setExerciseList(
+    exercises: readonly GameExercise[],
+    results: readonly ExerciseProgressResult[],
+    selectedId: string | null,
+  ): void {
+    this.exerciseList.replaceChildren();
+    this.exerciseList.hidden = !this.visible || exercises.length === 0;
+
+    const resultsById = new Map(results.map((result) => [result.exerciseId, result]));
+
+    for (const level of availableLevels(exercises)) {
+      const heading = document.createElement('h2');
+      heading.textContent = `Level ${level}`;
+
+      const list = document.createElement('ul');
+      const unlocked = isLevelUnlocked(level, exercises, results);
+
+      for (const exercise of exercises.filter((entry) => entry.level === level)) {
+        const id = String(exercise.id);
+        const result = resultsById.get(id);
+        const completed = result?.status === 'completed';
+        const bestAttempts = result?.bestAttempts;
+        const stars = completed && typeof bestAttempts === 'number' ? 4 - bestAttempts : 0;
+
+        const item = document.createElement('li');
+        const access = unlocked ? 'Unlocked' : 'Locked';
+        const completion = completed ? 'Completed' : 'Not completed';
+        const title = document.createElement('strong');
+        title.textContent = exercise.title;
+
+        const details = document.createElement('span');
+        details.className = 'game-exercise-details';
+        details.textContent = `${access} · ${completion} · ${stars}/3 stars`;
+
+        item.append(title, details);
+
+        if (id === selectedId) item.setAttribute('aria-current', 'true');
+
+        list.append(item);
+      }
+
+      const levelCard = document.createElement('section');
+      levelCard.className = 'game-exercise-level';
+      levelCard.append(heading, list);
+      this.exerciseList.append(levelCard);
+    }
   }
 
   setExercise(exercise: GameExercise | null): void {
@@ -168,6 +222,7 @@ export class GamePage {
 
   setVisible(visible: boolean): void {
     this.visible = visible;
+    this.exerciseList.hidden = !visible || this.exerciseList.childElementCount === 0;
     if (!visible) this.clearCompletionFeedback();
     this.stageArea.classList.toggle('game-mode', visible);
     this.updateEmptyState();
