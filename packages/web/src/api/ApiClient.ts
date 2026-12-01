@@ -1,4 +1,4 @@
-import type { PasswordProblem } from '@instrument/domain';
+import { fromSaved, toSaved, type PasswordProblem, type PlayerSettings } from '@instrument/domain';
 
 /** What the health check says: whether the server answers, and whether the server can reach its database. */
 export interface HealthStatus {
@@ -37,6 +37,12 @@ export type LogInAnswer = { kind: 'logged-in'; email: string } | { kind: 'invali
  * was really sent, so it doesn't say whether the account exists. "failed": the server could not be reached.
  */
 export type ResendConfirmationAnswer = 'sent' | 'invalid-email' | 'failed';
+
+/**
+ * The settings saved in the account (US-E5-07). "none": the account has never saved any (first login).
+ * "failed": the server could not be reached or had a problem.
+ */
+export type LoadSettingsAnswer = { kind: 'found'; settings: PlayerSettings } | { kind: 'none' } | { kind: 'failed' };
 
 const CONFIRM_EMAIL_ANSWERS: Record<number, ConfirmEmailAnswer> = { 200: 'confirmed', 410: 'expired', 400: 'invalid' };
 
@@ -150,6 +156,33 @@ export class ApiClient {
   async logOut(): Promise<boolean> {
     try {
       const response = await this.fetchFn('/api/session', { method: 'DELETE' });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Loads the settings saved in the account (US-E5-07). Never throws: problems come back as "failed". */
+  async loadSettings(): Promise<LoadSettingsAnswer> {
+    try {
+      const response = await this.fetchFn('/api/settings');
+      if (response.status === 204) return { kind: 'none' };
+      if (!response.ok) return { kind: 'failed' };
+      // Forgiving, like the cookie: a setting saved by an older version just gets its default.
+      return { kind: 'found', settings: fromSaved(await response.json()) };
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
+
+  /** Saves the settings in the account (US-E5-07). Returns false if they could not be saved. Never throws. */
+  async saveSettings(settings: PlayerSettings): Promise<boolean> {
+    try {
+      const response = await this.fetchFn('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(toSaved(settings)),
+      });
       return response.ok;
     } catch {
       return false;

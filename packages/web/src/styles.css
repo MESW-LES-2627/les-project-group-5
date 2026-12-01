@@ -1152,6 +1152,10 @@ svg {
   display: none;
 }
 
+.settings-save-problem {
+  margin-bottom: 16px;
+}
+
 .account-form .done-button {
   margin: 0;
   border: 0;
