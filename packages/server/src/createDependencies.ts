@@ -6,6 +6,8 @@ import { PostgresAccountRepository } from './features/accounts/PostgresAccountRe
 import { PostgresSessionRepository } from './features/accounts/PostgresSessionRepository';
 import { ScryptPasswordHasher } from './features/accounts/ScryptPasswordHasher';
 import { SessionService } from './features/accounts/SessionService';
+import { ExerciseProgressService } from './features/gameProgress/ExerciseProgressService';
+import { PostgresExerciseProgressRepository } from './features/gameProgress/PostgresExerciseProgressRepository';
 import { PostgresDatabaseStatus } from './features/health/PostgresDatabaseStatus';
 import { PostgresSettingsRepository } from './features/settings/PostgresSettingsRepository';
 import { SettingsService } from './features/settings/SettingsService';
@@ -36,6 +38,7 @@ export function createDependencies(config: Config): {
       database: new PostgresDatabaseStatus(pool),
       accounts,
       sessions: new SessionService(new PostgresSessionRepository(pool), passwords),
+      exerciseProgress: new ExerciseProgressService(new PostgresExerciseProgressRepository(pool)),
       settings: new SettingsService(new PostgresSettingsRepository(pool)),
       secureCookies: config.appBaseUrl.startsWith('https://'),
     },

@@ -1,5 +1,9 @@
-import { Scale, type PitchClass } from '@instrument/domain';
+import { Scale } from '@instrument/domain';
+import type { ExerciseProgressStatus } from '../api/ApiClient';
 import type { GameExercise } from '../exerciseData';
+import { GameCompletionFeedback } from './GameCompletionFeedback';
+import { GameLevelNavigation, type GameLevelNavigationState } from './GameLevelNavigation';
+import { GameProgressIndicators } from './GameProgressIndicators';
 
 /** Adds exercise controls to the shared instrument stage without creating another camera surface. */
 export class GamePage {
@@ -7,11 +11,20 @@ export class GamePage {
   private exerciseScale: Scale | null = null;
   private readonly stageArea: HTMLElement;
   private readonly controls: HTMLElement;
+  private readonly levelNavigation: GameLevelNavigation;
+  private readonly completionFeedback: GameCompletionFeedback;
+  private progressIndicators: GameProgressIndicators | null = null;
   private readonly instrumentLink: HTMLAnchorElement;
   private readonly gameLink: HTMLAnchorElement;
   private visible = false;
-  private playbackState: 'ready' | 'playing' | 'responding' = 'ready';
+  private progressSaving = false;
+  private playbackState: 'ready' | 'playing' | 'responding' | 'finishing' = 'ready';
   private playHandler: (() => void) | null = null;
+  private exercisePlayHandler: (() => void) | null = null;
+  private exerciseChangeHandler: (() => void) | null = null;
+  private restartHandler: (() => void) | null = null;
+  private progressRetryHandler: (() => void) | null = null;
+  private progressStatus: ExerciseProgressStatus | null = null;
 
   constructor(root: HTMLElement) {
     this.stageArea = find(root, '.stage-area');
@@ -22,11 +35,11 @@ export class GamePage {
     this.controls.className = 'game-controls';
     this.controls.hidden = true;
     this.controls.setAttribute('aria-label', 'Exercise controls');
-    find(root, '.stage').append(this.controls);
-    this.controls.addEventListener('click', (event) => {
-      if (!(event.target instanceof Element) || !event.target.closest('.game-play')) return;
-      if (this.playbackState !== 'playing') this.playHandler?.();
-    });
+    const stage = find(root, '.stage');
+    stage.append(this.controls);
+    this.controls.addEventListener('click', (event) => this.handleControlsClick(event));
+    this.levelNavigation = new GameLevelNavigation(stage);
+    this.completionFeedback = new GameCompletionFeedback(stage);
     this.showLoading();
   }
 
@@ -50,39 +63,116 @@ export class GamePage {
     return this.playbackState === 'playing';
   }
 
-  onPlay(handler: () => void): void {
-    this.playHandler = handler;
+  get canRespond(): boolean {
+    return this.visible && this.playbackState === 'responding' && this.progressStatus !== 'failed';
+  }
+
+  onPlay(handler: () => void): void { this.playHandler = handler; }
+
+  onExercisePlay(handler: () => void): void { this.exercisePlayHandler = handler; }
+
+  onExerciseChange(handler: () => void): void { this.exerciseChangeHandler = handler; }
+
+  onRestart(handler: () => void): void { this.restartHandler = handler; }
+
+  onRepeatLevel(handler: (level: number) => void): void { this.levelNavigation.onRepeat(handler); }
+
+  onProgressRetry(handler: () => void): void { this.progressRetryHandler = handler; }
+
+  onLevelNavigate(handler: (direction: -1 | 1) => void): void { this.levelNavigation.onNavigate(handler); }
+
+  setLevelNavigation(state: GameLevelNavigationState | null): void {
+    this.levelNavigation.setState(state);
   }
 
   setExercise(exercise: GameExercise | null): void {
+    this.clearCompletionFeedback();
     this.exercise = exercise;
     // The JSON parser has already checked the exercise; build its scale for the page and instrument layout.
     this.exerciseScale = exercise ? new Scale(exercise.key, exercise.scale) : null;
     this.playbackState = 'ready';
+    this.progressStatus = exercise ? 'in-progress' : null;
+    this.levelNavigation.clearNotice();
     this.renderControls();
     this.updateEmptyState();
+    this.exerciseChangeHandler?.();
+    if (exercise) {
+      this.setProgressCount(0);
+      this.setAttemptCount(0);
+      this.setProgressStatus('in-progress');
+      this.setPlaybackState('ready');
+    }
+  }
+
+  showLevelLocked(level: number, prerequisiteLevel: number, exercises: readonly GameExercise[]): void {
+    this.showLevelState(() => this.levelNavigation.showLocked(level, prerequisiteLevel, exercises));
+  }
+
+  showLevelCompleted(level: number, exercises: readonly GameExercise[]): void {
+    this.showLevelState(() => this.levelNavigation.showCompleted(level, exercises));
+  }
+
+  private showLevelState(renderNotice: () => void): void {
+    this.clearCompletionFeedback();
+    this.exercise = null;
+    this.exerciseScale = null;
+    this.progressStatus = null;
+    this.playbackState = 'ready';
+    this.controls.replaceChildren();
+    this.progressIndicators = null;
+    this.levelNavigation.setDisabled(false);
+    renderNotice();
+    this.updateEmptyState();
+    this.exerciseChangeHandler?.();
+  }
+
+  showProgressLoadError(message: string): void {
+    this.clearCompletionFeedback();
+    this.exercise = null;
+    this.exerciseScale = null;
+    this.progressStatus = null;
+    this.playbackState = 'ready';
+    this.levelNavigation.clearNotice();
+    this.renderMessage('Could not load progress', message, 'alert');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'game-retry';
+    retry.textContent = 'Try again';
+    find(this.controls, '.game-empty-message').append(retry);
+    this.updateEmptyState();
+    this.exerciseChangeHandler?.();
   }
 
   showLoading(): void {
+    this.clearCompletionFeedback();
     this.exercise = null;
     this.exerciseScale = null;
+    this.playbackState = 'ready';
+    this.levelNavigation.clearNotice();
     // Keep loading distinct from "no exercise": the data request may still return an exercise.
     this.renderMessage('Loading exercise', 'Please wait while exercise data is loaded.', 'status');
     this.updateEmptyState();
+    this.exerciseChangeHandler?.();
   }
 
   showLoadError(message: string): void {
+    this.clearCompletionFeedback();
     this.exercise = null;
     this.exerciseScale = null;
+    this.playbackState = 'ready';
+    this.levelNavigation.clearNotice();
     this.renderMessage('Could not load exercises', message, 'alert');
     this.updateEmptyState();
+    this.exerciseChangeHandler?.();
   }
 
   setVisible(visible: boolean): void {
     this.visible = visible;
+    if (!visible) this.clearCompletionFeedback();
     this.stageArea.classList.toggle('game-mode', visible);
     this.updateEmptyState();
     this.controls.hidden = !visible;
+    this.levelNavigation.setVisible(visible);
     this.instrumentLink.classList.toggle('active', !visible);
     this.gameLink.classList.toggle('active', visible);
     if (visible) {
@@ -94,27 +184,75 @@ export class GamePage {
     }
   }
 
-  setPlaybackState(state: 'ready' | 'playing' | 'responding'): void {
+  setPlaybackState(state: 'ready' | 'playing' | 'responding' | 'finishing'): void {
     this.playbackState = state;
-    const button = this.controls.querySelector<HTMLButtonElement>('.game-play');
     const instructions = this.controls.querySelector<HTMLElement>('.game-instructions');
     const label = this.controls.querySelector<HTMLElement>('.game-play-label');
-    if (!button || !instructions || !label) return;
+    if (!instructions || !label) {
+      this.updateActionState();
+      return;
+    }
 
-    button.disabled = state === 'playing';
-    label.textContent = state === 'playing' ? 'Listen…' : state === 'responding' ? 'Play again' : 'Play melody';
-    instructions.textContent = state === 'responding'
-      ? 'Your turn: play the notes in the same order.'
-      : 'Listen to the notes, then play them back in the same order.';
+    const labels = {
+      ready: 'Play melody',
+      playing: 'Listen…',
+      responding: 'Play again',
+      finishing: 'Finishing…',
+    };
+    const instructionText = {
+      ready: 'Listen to the notes, then play them back in the same order.',
+      playing: 'Listen to the notes, then play them back in the same order.',
+      responding: 'Your turn: play the notes in the same order.',
+      finishing: 'Release the last note to continue.',
+    };
+    label.textContent = labels[state];
+    instructions.textContent = instructionText[state];
+    this.updateActionState();
   }
 
-  setPlaybackNote(index: number | null): void {
-    const steps = this.controls.querySelectorAll('.game-progress li');
-    steps.forEach((step, stepIndex) => {
-      step.classList.toggle('active', stepIndex === index);
-      step.classList.toggle('played', index !== null && stepIndex < index);
-    });
+  setProgressSaving(saving: boolean): void {
+    this.progressSaving = saving;
+    this.updateActionState();
   }
+
+  setProgressCount(count: number): void {
+    this.progressIndicators?.setCount(count);
+  }
+
+  setAttemptCount(count: number): void {
+    const attempts = this.controls.querySelector<HTMLElement>('.game-attempts');
+    if (attempts) attempts.textContent = `Attempts used: ${count} / 3`;
+  }
+
+  setBestAttemptCount(count: number | null): void {
+    const best = this.controls.querySelector<HTMLElement>('.game-best-attempts');
+    if (!best) return;
+    best.hidden = count === null;
+    best.textContent = count === null ? '' : `Best: ${count} / 3`;
+  }
+
+  setProgressStatus(status: ExerciseProgressStatus): void {
+    this.progressStatus = status;
+    const restartButton = this.controls.querySelector<HTMLButtonElement>('.game-restart');
+    if (restartButton) restartButton.hidden = status !== 'failed';
+    if (restartButton) restartButton.disabled = this.progressSaving;
+    this.updateActionState();
+    if (status === 'failed') this.setPlaybackState('ready');
+  }
+
+  showProgressMessage(message: string): void {
+    const status = this.controls.querySelector<HTMLElement>('.game-progress-message');
+    if (status) status.textContent = message;
+  }
+
+  showCompletionFeedback(message: string): void {
+    this.showProgressMessage('');
+    this.completionFeedback.show(message);
+    const instructions = this.controls.querySelector<HTMLElement>('.game-instructions');
+    if (instructions) instructions.textContent = 'Exercise completed.';
+  }
+
+  clearCompletionFeedback(): void { this.completionFeedback.clear(); }
 
   showPlaybackError(message: string): void {
     this.setPlaybackState('ready');
@@ -126,6 +264,7 @@ export class GamePage {
     const exercise = this.exercise;
     const scale = this.exerciseScale;
     if (!exercise || !scale) {
+      this.progressIndicators = null;
       // An empty JSON list is valid, so show an empty state instead of treating it as a load failure.
       this.renderMessage('No exercise loaded', 'An exercise will appear here when one is available.', 'status');
       return;
@@ -148,6 +287,12 @@ export class GamePage {
         <p class="game-instructions">
           Listen to the notes, then play them back in the same order.
         </p>
+        <div class="game-result">
+          <p class="game-attempts" aria-label="Attempts used"></p>
+          <p class="game-best-attempts" aria-label="Best result" hidden></p>
+          <p class="game-progress-message" role="status" aria-live="polite"></p>
+        </div>
+        <button type="button" class="game-restart" hidden>Restart exercise</button>
         <button type="button" class="game-play">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
             <path d="m9 7 8 5-8 5Z" />
@@ -158,10 +303,36 @@ export class GamePage {
     find(this.controls, '.level-number').textContent = String(exercise.level).padStart(2, '0');
     find(this.controls, '.exercise-title').textContent = exercise.title;
     find(this.controls, '.exercise-scale').textContent = `${scale.root} ${scale.type.name}`;
-    this.renderProgress(exercise.sequence);
+    this.progressIndicators = new GameProgressIndicators(find(this.controls, '.game-progress'), exercise.sequence);
+  }
+
+  private handleControlsClick(event: MouseEvent): void {
+    if (!(event.target instanceof Element)) return;
+    const target = event.target;
+    if (this.handlePlayClick(target) || this.handleRestartClick(target)) return;
+    if (target.closest('.game-retry')) this.progressRetryHandler?.();
+  }
+
+  private handlePlayClick(target: Element): boolean {
+    if (
+      !target.closest('.game-play')
+      || this.playbackState === 'playing'
+      || this.playbackState === 'finishing'
+      || this.progressStatus === 'failed'
+    ) return false;
+    this.exercisePlayHandler?.();
+    this.playHandler?.();
+    return true;
+  }
+
+  private handleRestartClick(target: Element): boolean {
+    if (!target.closest('.game-restart') || this.progressStatus !== 'failed') return false;
+    this.restartHandler?.();
+    return true;
   }
 
   private renderMessage(heading: string, message: string, role: 'status' | 'alert'): void {
+    this.progressIndicators = null;
     this.controls.innerHTML = `
       <div class="game-empty-message" role="${role}">
         <h1 class="game-message-heading"></h1>
@@ -175,19 +346,19 @@ export class GamePage {
     this.stageArea.classList.toggle('game-empty', this.visible && !this.hasExercise);
   }
 
-  private renderProgress(sequence: readonly PitchClass[]): void {
-    const progress = find(this.controls, '.game-progress');
-    progress.setAttribute('aria-label', `${sequence.length} notes to reproduce`);
-
-    // Each bar represents one note in the order to copy; hidden text gives screen readers the note names.
-    sequence.forEach((note, index) => {
-      const step = document.createElement('li');
-      const description = document.createElement('span');
-      description.className = 'visually-hidden';
-      description.textContent = `Note ${index + 1}: ${note}`;
-      step.append(description);
-      progress.append(step);
-    });
+  private updateActionState(): void {
+    const playButton = this.controls.querySelector<HTMLButtonElement>('.game-play');
+    const restartButton = this.controls.querySelector<HTMLButtonElement>('.game-restart');
+    if (playButton) {
+      playButton.disabled = this.progressSaving
+        || this.playbackState === 'playing'
+        || this.playbackState === 'finishing'
+        || this.progressStatus === 'failed';
+    }
+    if (restartButton) restartButton.disabled = this.progressSaving;
+    this.levelNavigation.setDisabled(
+      this.progressSaving || this.playbackState === 'playing' || this.playbackState === 'finishing',
+    );
   }
 }
 
