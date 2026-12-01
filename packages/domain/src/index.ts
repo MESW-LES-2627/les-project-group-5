@@ -45,3 +45,4 @@ export {
   toSaved,
 } from './settings/PlayerSettings';
 export type { PlayerSettings, SavedSettings } from './settings/PlayerSettings';
+export { cameraToView, type Size } from './calibration/cameraToView';
