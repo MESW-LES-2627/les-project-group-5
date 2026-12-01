@@ -4,6 +4,7 @@ import { AccountEmails } from './AccountEmails';
 import { AccountService } from './AccountService';
 import { SessionService } from './SessionService';
 import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, RecordingEmailSender } from './testDoubles';
+import { fakeSettingsDependencies } from '../settings/testDoubles';
 
 const PASSWORD = 'a long enough password';
 
@@ -24,6 +25,7 @@ async function appWithAccounts(secureCookies: boolean) {
     database: { isOnline: async () => true },
     accounts: new AccountService(accounts, passwords, new RecordingEmailSender(), new AccountEmails('https://app.example')),
     sessions: new SessionService(new InMemorySessionRepository(accounts), passwords),
+    ...fakeSettingsDependencies(),
     secureCookies,
   });
 }

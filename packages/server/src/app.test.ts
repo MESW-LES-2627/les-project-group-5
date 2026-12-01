@@ -1,9 +1,15 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app';
 import { fakeAccountDependencies } from './features/accounts/testDoubles';
+import { fakeSettingsDependencies } from './features/settings/testDoubles';
 
 // App-wide behaviour only. Each feature tests its own routes next to its controller.
-const app = buildApp({ logger: false, database: { isOnline: async () => true }, ...fakeAccountDependencies() });
+const app = buildApp({
+  logger: false,
+  database: { isOnline: async () => true },
+  ...fakeAccountDependencies(),
+  ...fakeSettingsDependencies(),
+});
 afterAll(() => app.close());
 
 describe('buildApp', () => {

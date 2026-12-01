@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_PLAYER_SETTINGS, ScaleType } from '@instrument/domain';
 import { ApiClient } from './ApiClient';
 
 /** A fake fetch that always gives the same answer, so no server is needed. */
@@ -265,5 +266,89 @@ describe('ApiClient.currentUser and logOut', () => {
     };
     expect(await new ApiClient(recording).logOut()).toBe(true);
     expect(method).toBe('DELETE');
+  });
+});
+
+describe('ApiClient.loadSettings', () => {
+  const saved = {
+    version: 1,
+    hand: 'Left',
+    cameraPreview: false,
+    pitch: 'F#',
+    scale: 'natural-minor',
+    layout: 'piano',
+    sensitivity: 0.3,
+  };
+
+  it('returns the settings saved in the account', async () => {
+    const api = new ApiClient(answering(200, saved));
+    expect(await api.loadSettings()).toEqual({
+      kind: 'found',
+      settings: {
+        hand: 'Left',
+        cameraPreview: false,
+        pitch: 'F#',
+        scale: ScaleType.NATURAL_MINOR,
+        layout: 'piano',
+        sensitivity: 0.3,
+      },
+    });
+  });
+
+  it('gives the default for a saved setting it does not know', async () => {
+    const api = new ApiClient(answering(200, { ...saved, layout: 'harp' }));
+    const answer = await api.loadSettings();
+    expect(answer.kind === 'found' && answer.settings.layout).toBe(DEFAULT_PLAYER_SETTINGS.layout);
+  });
+
+  it('returns "none" when the account has no saved settings', async () => {
+    const api = new ApiClient(async () => new Response(null, { status: 204 }));
+    expect(await api.loadSettings()).toEqual({ kind: 'none' });
+  });
+
+  it('returns "failed" when the server answers with an error', async () => {
+    expect(await new ApiClient(answering(500, {})).loadSettings()).toEqual({ kind: 'failed' });
+  });
+
+  it('returns "failed" when the server can not be reached', async () => {
+    const failing: typeof fetch = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    expect(await new ApiClient(failing).loadSettings()).toEqual({ kind: 'failed' });
+  });
+});
+
+describe('ApiClient.saveSettings', () => {
+  it('sends the settings in their saved form to PUT /api/settings', async () => {
+    let request: { url: string; init?: RequestInit } | undefined;
+    const api = new ApiClient(async (url, init) => {
+      request = { url: String(url), init };
+      return new Response(null, { status: 204 });
+    });
+
+    expect(await api.saveSettings({ ...DEFAULT_PLAYER_SETTINGS, pitch: 'D' })).toBe(true);
+    expect(request?.url).toBe('/api/settings');
+    expect(request?.init?.method).toBe('PUT');
+    expect(JSON.parse(String(request?.init?.body))).toEqual({
+      version: 1,
+      hand: 'Right',
+      cameraPreview: true,
+      pitch: 'D',
+      scale: 'major',
+      layout: 'pad-grid',
+      sensitivity: 0.5,
+    });
+  });
+
+  it('returns false when the server rejects the settings', async () => {
+    expect(await new ApiClient(answering(400, { error: 'invalid-settings' })).saveSettings(DEFAULT_PLAYER_SETTINGS))
+      .toBe(false);
+  });
+
+  it('returns false when the server can not be reached', async () => {
+    const failing: typeof fetch = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    expect(await new ApiClient(failing).saveSettings(DEFAULT_PLAYER_SETTINGS)).toBe(false);
   });
 });

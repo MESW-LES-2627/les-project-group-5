@@ -2,14 +2,25 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../app';
 import type { DatabaseStatus } from './DatabaseStatus';
 import { fakeAccountDependencies } from '../accounts/testDoubles';
+import { fakeSettingsDependencies } from '../settings/testDoubles';
 
 /** A database status that answers whatever the test chooses, so tests need no real database. */
 function fakeDatabase(online: boolean): DatabaseStatus {
   return { isOnline: async () => online };
 }
 
-const onlineApp = buildApp({ logger: false, database: fakeDatabase(true), ...fakeAccountDependencies() });
-const offlineApp = buildApp({ logger: false, database: fakeDatabase(false), ...fakeAccountDependencies() });
+const onlineApp = buildApp({
+  logger: false,
+  database: fakeDatabase(true),
+  ...fakeAccountDependencies(),
+  ...fakeSettingsDependencies(),
+});
+const offlineApp = buildApp({
+  logger: false,
+  database: fakeDatabase(false),
+  ...fakeAccountDependencies(),
+  ...fakeSettingsDependencies(),
+});
 afterAll(async () => {
   await onlineApp.close();
   await offlineApp.close();

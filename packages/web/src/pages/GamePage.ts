@@ -10,6 +10,8 @@ export class GamePage {
   private readonly instrumentLink: HTMLAnchorElement;
   private readonly gameLink: HTMLAnchorElement;
   private visible = false;
+  private playbackState: 'ready' | 'playing' | 'responding' = 'ready';
+  private playHandler: (() => void) | null = null;
 
   constructor(root: HTMLElement) {
     this.stageArea = find(root, '.stage-area');
@@ -21,6 +23,10 @@ export class GamePage {
     this.controls.hidden = true;
     this.controls.setAttribute('aria-label', 'Exercise controls');
     find(root, '.stage').append(this.controls);
+    this.controls.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('.game-play')) return;
+      if (this.playbackState !== 'playing') this.playHandler?.();
+    });
     this.showLoading();
   }
 
@@ -32,14 +38,27 @@ export class GamePage {
     return this.exercise !== null;
   }
 
+  get sequence(): GameExercise['sequence'] | null {
+    return this.exercise?.sequence ?? null;
+  }
+
   get isVisible(): boolean {
     return this.visible;
+  }
+
+  get isPlayingMelody(): boolean {
+    return this.playbackState === 'playing';
+  }
+
+  onPlay(handler: () => void): void {
+    this.playHandler = handler;
   }
 
   setExercise(exercise: GameExercise | null): void {
     this.exercise = exercise;
     // The JSON parser has already checked the exercise; build its scale for the page and instrument layout.
     this.exerciseScale = exercise ? new Scale(exercise.key, exercise.scale) : null;
+    this.playbackState = 'ready';
     this.renderControls();
     this.updateEmptyState();
   }
@@ -75,6 +94,34 @@ export class GamePage {
     }
   }
 
+  setPlaybackState(state: 'ready' | 'playing' | 'responding'): void {
+    this.playbackState = state;
+    const button = this.controls.querySelector<HTMLButtonElement>('.game-play');
+    const instructions = this.controls.querySelector<HTMLElement>('.game-instructions');
+    const label = this.controls.querySelector<HTMLElement>('.game-play-label');
+    if (!button || !instructions || !label) return;
+
+    button.disabled = state === 'playing';
+    label.textContent = state === 'playing' ? 'Listen…' : state === 'responding' ? 'Play again' : 'Play melody';
+    instructions.textContent = state === 'responding'
+      ? 'Your turn: play the notes in the same order.'
+      : 'Listen to the notes, then play them back in the same order.';
+  }
+
+  setPlaybackNote(index: number | null): void {
+    const steps = this.controls.querySelectorAll('.game-progress li');
+    steps.forEach((step, stepIndex) => {
+      step.classList.toggle('active', stepIndex === index);
+      step.classList.toggle('played', index !== null && stepIndex < index);
+    });
+  }
+
+  showPlaybackError(message: string): void {
+    this.setPlaybackState('ready');
+    const instructions = this.controls.querySelector<HTMLElement>('.game-instructions');
+    if (instructions) instructions.textContent = `Could not play the melody: ${message}`;
+  }
+
   private renderControls(): void {
     const exercise = this.exercise;
     const scale = this.exerciseScale;
@@ -105,7 +152,7 @@ export class GamePage {
           <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
             <path d="m9 7 8 5-8 5Z" />
           </svg>
-          Play melody
+          <span class="game-play-label">Play melody</span>
         </button>
       </div>`;
     find(this.controls, '.level-number').textContent = String(exercise.level).padStart(2, '0');

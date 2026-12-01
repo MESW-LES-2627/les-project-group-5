@@ -6,6 +6,8 @@ import { SessionController } from './features/accounts/SessionController';
 import type { SessionService } from './features/accounts/SessionService';
 import { HealthController } from './features/health/HealthController';
 import type { DatabaseStatus } from './features/health/DatabaseStatus';
+import { SettingsController } from './features/settings/SettingsController';
+import type { SettingsService } from './features/settings/SettingsService';
 import { SESSION_COOKIE, type CurrentUser, type SessionReader } from './shared/auth/CurrentUser';
 
 declare module 'fastify' {
@@ -20,6 +22,7 @@ export interface AppDependencies {
   database: DatabaseStatus;
   accounts: AccountService;
   sessions: SessionService;
+  settings: SettingsService;
   /** True when the app runs on https: the session cookie is then only sent encrypted. */
   secureCookies: boolean;
 }
@@ -48,5 +51,6 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
   new HealthController(dependencies.database).register(app);
   new AccountController(dependencies.accounts).register(app);
   new SessionController(dependencies.sessions, dependencies.secureCookies, requireUser).register(app);
+  new SettingsController(dependencies.settings, requireUser).register(app);
   return app;
 }

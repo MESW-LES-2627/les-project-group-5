@@ -36,4 +36,13 @@ export type { InstrumentFrame, NoteChange } from './instrument/InstrumentFrame';
 export { isValidEmail, normalizeEmail } from './accounts/EmailAddress';
 export { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './accounts/PasswordRules';
 export type { PasswordProblem } from './accounts/PasswordRules';
+
+export {
+  checkSaved,
+  DEFAULT_PLAYER_SETTINGS,
+  fromSaved,
+  SAVED_SETTINGS_VERSION,
+  toSaved,
+} from './settings/PlayerSettings';
+export type { PlayerSettings, SavedSettings } from './settings/PlayerSettings';
 export { cameraToView, type Size } from './calibration/cameraToView';
