@@ -6,6 +6,10 @@ export interface Config {
   appBaseUrl: string;
   /** Whether to encrypt the database connection. Supabase requires it; the local Docker database has no SSL. */
   databaseSsl: boolean;
+  /** Number of consecutive failed attempts before login is blocked. */
+  loginAttemptLimit: number;
+  /** How long login is blocked, in minutes. */
+  loginAttemptBlockMinutes: number;
   /**
    * How to send emails over SMTP, or undefined when EMAIL_USER or EMAIL_PASS is not set.
    * Then emails are only written to the log, so the server still runs locally without the password.
@@ -41,6 +45,8 @@ export function readConfig(defaultAppBaseUrl?: string): Config {
     appBaseUrl: appBaseUrl.replace(/\/+$/, ''),
     // On unless turned off on purpose, so a missing variable can never send the password unencrypted to Supabase.
     databaseSsl: process.env.DATABASE_SSL !== 'false',
+    loginAttemptLimit: requirePositiveIntegerEnv('LOGIN_ATTEMPT_LIMIT'),
+    loginAttemptBlockMinutes: requirePositiveIntegerEnv('LOGIN_ATTEMPT_BLOCK_MINUTES'),
     smtp: readSmtpConfig(),
   };
 }
@@ -73,6 +79,19 @@ function requireEnv(name: string): string {
     throw new Error(
       `Missing ${name}. Copy it from the Supabase dashboard (Connect button) into packages/server/.env.`,
     );
+  }
+  return value;
+}
+
+function requirePositiveIntegerEnv(name: string): number {
+  const rawValue = process.env[name];
+  if (!rawValue) {
+    throw new Error(`Missing ${name}. Set it in packages/server/.env or the deployment environment.`);
+  }
+
+  const value = Number(rawValue);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer.`);
   }
   return value;
 }

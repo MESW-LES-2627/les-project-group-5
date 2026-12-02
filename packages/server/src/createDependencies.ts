@@ -28,7 +28,10 @@ export function createDependencies(config: Config): {
 } {
   const pool = createDatabasePool(config);
   const passwords = new ScryptPasswordHasher();
-  const loginAttemptPolicy = new LoginAttemptPolicy(5, 15 * 60 * 1000);
+  const loginAttemptPolicy = new LoginAttemptPolicy(
+    config.loginAttemptLimit,
+    config.loginAttemptBlockMinutes * 60 * 1000,
+  );
   const accounts = new AccountService(
     new PostgresAccountRepository(pool),
     passwords,
