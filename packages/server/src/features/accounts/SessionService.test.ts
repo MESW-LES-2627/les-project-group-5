@@ -61,6 +61,19 @@ describe('SessionService.logIn', () => {
     expect(await service.logIn('ana@mail.com', PASSWORD, IP)).toEqual({ outcome: 'blocked' });
   });
 
+  it('starts a new failure streak after the 15-minute lockout expires', async () => {
+    const clock = { now: NOW };
+    const { accounts, service } = await setUp(clock);
+    for (let attempt = 0; attempt < TEST_LOGIN_ATTEMPT_POLICY.attemptLimit; attempt += 1) {
+      await service.logIn('ana@mail.com', 'wrong password!!', IP);
+    }
+
+    clock.now = new Date(NOW.getTime() + 15 * 60 * 1000);
+    expect(await service.logIn('ana@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
+    expect(await service.logIn('ana@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
+    expect(accounts.loginAttempts).toHaveLength(2);
+  });
+
   it('clears only the matching email/IP attempts after a successful login', async () => {
     const { accounts, service } = await setUp();
     await service.logIn('ana@mail.com', 'wrong password!!', IP);

@@ -1,14 +1,14 @@
-/** Decides whether a login pair has too many failed attempts in the configured time window. */
+/** Decides whether failed attempts have triggered a login cooldown for a pair. */
 export class LoginAttemptPolicy {
   constructor(
     private readonly maxAttempts: number,
-    private readonly windowMs: number,
+    private readonly lockoutDurationMs: number,
   ) {
     if (maxAttempts < 1) {
       throw new RangeError('maxAttempts must be a positive integer');
     }
-    if (windowMs <= 0) {
-      throw new RangeError('windowMs must be a positive finite number');
+    if (lockoutDurationMs <= 0) {
+      throw new RangeError('lockoutDurationMs must be a positive finite number');
     }
   }
 
@@ -17,12 +17,18 @@ export class LoginAttemptPolicy {
   }
 
   isBlocked(attempts: readonly Date[], now: Date): boolean {
-    const windowStartsAt = now.getTime() - this.windowMs;
-    const recentAttempts = attempts.filter((attempt) => {
+    let validAttempts = 0;
+    let latestAttemptAt = Number.NEGATIVE_INFINITY;
+    for (const attempt of attempts) {
       const attemptedAt = attempt.getTime();
-      return attemptedAt > windowStartsAt && attemptedAt <= now.getTime();
-    });
+      if (attemptedAt > now.getTime()) continue;
+      validAttempts += 1;
+      latestAttemptAt = Math.max(latestAttemptAt, attemptedAt);
+    }
 
-    return recentAttempts.length >= this.maxAttempts;
+    return (
+      validAttempts >= this.maxAttempts
+      && now.getTime() < latestAttemptAt + this.lockoutDurationMs
+    );
   }
 }

@@ -45,6 +45,9 @@ export class SessionService implements SessionReader {
       this.loginAttemptPolicy.attemptLimit,
     );
     if (this.loginAttemptPolicy.isBlocked(attempts, attemptedAt)) return { outcome: 'blocked' };
+    if (attempts.length >= this.loginAttemptPolicy.attemptLimit) {
+      await this.sessions.clearLoginAttempts(email, ipAddress);
+    }
 
     const account = await this.sessions.findAccountForLogin(email);
     const passwordMatches = await this.passwords.verify(password, account?.passwordHash ?? (await this.unknownAccountHash));

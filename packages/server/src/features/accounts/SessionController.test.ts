@@ -97,6 +97,17 @@ describe('POST /api/sessions', () => {
     expect(blocked.statusCode).toBe(429);
     expect(blocked.json()).toEqual({ error: 'login-blocked' });
     expect(sessionCookie(blocked)).toBeUndefined();
+
+    const unknownEmail = 'nobody-blocked@mail.com';
+    const unknownIp = '203.0.113.12';
+    for (let attempt = 0; attempt < TEST_LOGIN_ATTEMPT_POLICY.attemptLimit; attempt += 1) {
+      expect((await logIn(unknownEmail, PASSWORD, unknownIp)).statusCode).toBe(401);
+    }
+
+    const unknownBlocked = await logIn(unknownEmail, PASSWORD, unknownIp);
+    expect(unknownBlocked.statusCode).toBe(blocked.statusCode);
+    expect(unknownBlocked.body).toBe(blocked.body);
+    expect(sessionCookie(unknownBlocked)).toBeUndefined();
   });
 
   it('answers 403 for an unconfirmed account with the right password, without a cookie', async () => {

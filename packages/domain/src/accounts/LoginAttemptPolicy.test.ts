@@ -4,27 +4,34 @@ import { LoginAttemptPolicy } from './LoginAttemptPolicy';
 const NOW = new Date('2026-12-02T12:00:00.000Z');
 
 describe('LoginAttemptPolicy', () => {
-  it('blocks when the configured number of attempts fall within the window', () => {
-    const policy = new LoginAttemptPolicy(3, 15 * 60 * 1000);
+  it('blocks for the full window measured from the threshold attempt', () => {
+    const policy = new LoginAttemptPolicy(5, 15 * 60 * 1000);
+    const fifthFailureAt = new Date(NOW.getTime() - 60 * 1000);
     const attempts = [
-      new Date(NOW.getTime() - 3 * 60 * 1000),
-      new Date(NOW.getTime() - 2 * 60 * 1000),
-      new Date(NOW.getTime() - 1 * 60 * 1000),
+      new Date(NOW.getTime() - 60 * 60 * 1000),
+      new Date(NOW.getTime() - 45 * 60 * 1000),
+      new Date(NOW.getTime() - 30 * 60 * 1000),
+      new Date(NOW.getTime() - 15 * 60 * 1000),
+      fifthFailureAt,
     ];
 
     expect(policy.isBlocked(attempts, NOW)).toBe(true);
+    expect(policy.isBlocked(attempts, new Date(fifthFailureAt.getTime() + 15 * 60 * 1000 - 1))).toBe(true);
+    expect(policy.isBlocked(attempts, new Date(fifthFailureAt.getTime() + 15 * 60 * 1000))).toBe(false);
     expect(policy.isBlocked(attempts.slice(1), NOW)).toBe(false);
   });
 
-  it('ignores attempts at the window boundary and in the future', () => {
-    const policy = new LoginAttemptPolicy(1, 15 * 60 * 1000);
+  it('does not count attempts in the future', () => {
+    const policy = new LoginAttemptPolicy(5, 15 * 60 * 1000);
     const attempts = [
-      new Date(NOW.getTime() - 15 * 60 * 1000),
+      new Date(NOW.getTime() - 4 * 60 * 1000),
+      new Date(NOW.getTime() - 3 * 60 * 1000),
+      new Date(NOW.getTime() - 2 * 60 * 1000),
+      new Date(NOW.getTime() - 1 * 60 * 1000),
       new Date(NOW.getTime() + 1),
     ];
 
     expect(policy.isBlocked(attempts, NOW)).toBe(false);
-    expect(policy.isBlocked([...attempts, new Date(NOW.getTime() - 15 * 60 * 1000 + 1)], NOW)).toBe(true);
   });
 
   it('rejects nonpositive limits and windows', () => {
