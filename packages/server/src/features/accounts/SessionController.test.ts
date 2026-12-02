@@ -9,7 +9,7 @@ import { fakeSettingsDependencies } from '../settings/testDoubles';
 
 const PASSWORD = 'a long enough password';
 
-async function appWithAccounts(secureCookies: boolean) {
+async function appWithAccounts(secureCookies: boolean, trustProxy = false) {
   const accounts = new InMemoryAccountRepository();
   const passwords = new FakePasswordHasher();
   for (const email of ['ana@mail.com', 'new@mail.com']) {
@@ -28,15 +28,19 @@ async function appWithAccounts(secureCookies: boolean) {
     sessions: new SessionService(new InMemorySessionRepository(accounts), passwords, TEST_LOGIN_ATTEMPT_POLICY),
     ...fakeSettingsDependencies(),
     secureCookies,
+    trustProxy,
     exerciseProgress: fakeExerciseProgressService(),
   });
 }
 
 const app = await appWithAccounts(false);
 const secureApp = await appWithAccounts(true);
+// Like on Vercel: every request comes from the same proxy, which tells the player's address in X-Forwarded-For.
+const proxiedApp = await appWithAccounts(true, true);
 afterAll(async () => {
   await app.close();
   await secureApp.close();
+  await proxiedApp.close();
 });
 
 function logIn(email: string, password: string, ipAddress = '192.0.2.1') {
@@ -108,6 +112,25 @@ describe('POST /api/sessions', () => {
     expect(unknownBlocked.statusCode).toBe(blocked.statusCode);
     expect(unknownBlocked.body).toBe(blocked.body);
     expect(sessionCookie(unknownBlocked)).toBeUndefined();
+  });
+
+  it('behind a proxy, counts attempts by the player address in X-Forwarded-For', async () => {
+    const proxyAddress = '10.0.0.1';
+    const logInVia = (playerIp: string, password: string) =>
+      proxiedApp.inject({
+        method: 'POST',
+        url: '/api/sessions',
+        remoteAddress: proxyAddress,
+        headers: { 'x-forwarded-for': playerIp },
+        payload: { email: 'ana@mail.com', password },
+      });
+    for (let attempt = 0; attempt < TEST_LOGIN_ATTEMPT_POLICY.attemptLimit; attempt += 1) {
+      expect((await logInVia('198.51.100.1', 'wrong password!!')).statusCode).toBe(401);
+    }
+
+    expect((await logInVia('198.51.100.1', PASSWORD)).statusCode).toBe(429);
+    // Another player behind the same proxy is not blocked.
+    expect((await logInVia('198.51.100.2', PASSWORD)).statusCode).toBe(200);
   });
 
   it('answers 403 for an unconfirmed account with the right password, without a cookie', async () => {

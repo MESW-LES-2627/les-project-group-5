@@ -6,9 +6,9 @@ export interface Config {
   appBaseUrl: string;
   /** Whether to encrypt the database connection. Supabase requires it; the local Docker database has no SSL. */
   databaseSsl: boolean;
-  /** Number of consecutive failed attempts before login is blocked. */
+  /** Number of consecutive failed attempts before login is blocked (LOGIN_ATTEMPT_LIMIT, default 5). */
   loginAttemptLimit: number;
-  /** How long login is blocked, in minutes. */
+  /** How long login is blocked, in minutes (LOGIN_ATTEMPT_BLOCK_MINUTES, default 15). */
   loginAttemptBlockMinutes: number;
   /**
    * How to send emails over SMTP, or undefined when EMAIL_USER or EMAIL_PASS is not set.
@@ -45,8 +45,9 @@ export function readConfig(defaultAppBaseUrl?: string): Config {
     appBaseUrl: appBaseUrl.replace(/\/+$/, ''),
     // On unless turned off on purpose, so a missing variable can never send the password unencrypted to Supabase.
     databaseSsl: process.env.DATABASE_SSL !== 'false',
-    loginAttemptLimit: requirePositiveIntegerEnv('LOGIN_ATTEMPT_LIMIT'),
-    loginAttemptBlockMinutes: requirePositiveIntegerEnv('LOGIN_ATTEMPT_BLOCK_MINUTES'),
+    // US-E2-01: 5 failed attempts block login for 15 minutes, unless the environment says otherwise.
+    loginAttemptLimit: positiveIntegerEnv('LOGIN_ATTEMPT_LIMIT', 5),
+    loginAttemptBlockMinutes: positiveIntegerEnv('LOGIN_ATTEMPT_BLOCK_MINUTES', 15),
     smtp: readSmtpConfig(),
   };
 }
@@ -83,11 +84,14 @@ function requireEnv(name: string): string {
   return value;
 }
 
-function requirePositiveIntegerEnv(name: string): number {
+/**
+ * A whole number of at least 1, or `defaultValue` when the variable is not set,
+ * so the server still starts with no extra setup. A wrong value (like "abc" or "0") stops it at start-up.
+ * Exported only so env.test.ts can check it.
+ */
+export function positiveIntegerEnv(name: string, defaultValue: number): number {
   const rawValue = process.env[name];
-  if (!rawValue) {
-    throw new Error(`Missing ${name}. Set it in packages/server/.env or the deployment environment.`);
-  }
+  if (!rawValue) return defaultValue;
 
   const value = Number(rawValue);
   if (!Number.isSafeInteger(value) || value < 1) {

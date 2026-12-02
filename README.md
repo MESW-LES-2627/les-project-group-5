@@ -140,6 +140,8 @@ EMAIL_PASS=your-app-password
 
 Both are optional locally: without them, emails are only written to the `[server]` log, so you can open the links from there. For Gmail, `EMAIL_PASS` must be an [App Password](https://myaccount.google.com/apppasswords) (needs 2-Step Verification), not the account's normal password.
 
+Login is blocked for 15 minutes after 5 failed attempts in a row for the same email and IP address (US-E2-01). To change these numbers, set `LOGIN_ATTEMPT_LIMIT` and `LOGIN_ATTEMPT_BLOCK_MINUTES` (optional, here and on Vercel).
+
 This file is in `.gitignore`: **never commit it**, because it contains the database password and the email password. Never put them in the web app. On Vercel, set `DATABASE_URL`, `EMAIL_USER` and `EMAIL_PASS` in the project's environment variables instead. The server stops at start-up with a clear message if a value is missing. Node loads the file itself (`--env-file-if-exists` in `packages/server/package.json`), so no extra library is needed.
 
 - `npm install` also runs `scripts/copy-mediapipe-wasm.mjs`, which copies MediaPipe's files into `packages/web/public/mediapipe/` so the browser can load them. That folder is not in git: it is recreated on every install.
