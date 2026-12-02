@@ -3,7 +3,7 @@ import { buildApp } from '../../app';
 import { AccountEmails } from './AccountEmails';
 import { AccountService } from './AccountService';
 import { SessionService } from './SessionService';
-import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, RecordingEmailSender } from './testDoubles';
+import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, RecordingEmailSender, TEST_LOGIN_ATTEMPT_POLICY } from './testDoubles';
 import { fakeExerciseProgressService } from '../gameProgress/testDoubles';
 import { fakeSettingsDependencies } from '../settings/testDoubles';
 
@@ -25,7 +25,7 @@ async function appWithAccounts(secureCookies: boolean) {
     logger: false,
     database: { isOnline: async () => true },
     accounts: new AccountService(accounts, passwords, new RecordingEmailSender(), new AccountEmails('https://app.example')),
-    sessions: new SessionService(new InMemorySessionRepository(accounts), passwords),
+    sessions: new SessionService(new InMemorySessionRepository(accounts), passwords, TEST_LOGIN_ATTEMPT_POLICY),
     ...fakeSettingsDependencies(),
     secureCookies,
     exerciseProgress: fakeExerciseProgressService(),
@@ -39,8 +39,13 @@ afterAll(async () => {
   await secureApp.close();
 });
 
-function logIn(email: string, password: string) {
-  return app.inject({ method: 'POST', url: '/api/sessions', payload: { email, password } });
+function logIn(email: string, password: string, ipAddress = '192.0.2.1') {
+  return app.inject({
+    method: 'POST',
+    url: '/api/sessions',
+    remoteAddress: ipAddress,
+    payload: { email, password },
+  });
 }
 
 /** The value of the session cookie set by a response. */
@@ -76,6 +81,22 @@ describe('POST /api/sessions', () => {
     expect(noAccount.statusCode).toBe(401);
     expect(noAccount.body).toBe(wrongPassword.body);
     expect(sessionCookie(wrongPassword)).toBeUndefined();
+  });
+
+  it('blocks only the same email and IP after repeated failed logins', async () => {
+    const blockedIp = '203.0.113.10';
+    const otherIp = '203.0.113.11';
+    for (let attempt = 0; attempt < TEST_LOGIN_ATTEMPT_POLICY.attemptLimit; attempt += 1) {
+      expect((await logIn('ana@mail.com', 'wrong password!!', blockedIp)).statusCode).toBe(401);
+    }
+
+    expect((await logIn('ana@mail.com', 'wrong password!!', otherIp)).statusCode).toBe(401);
+    expect((await logIn('new@mail.com', 'wrong password!!', blockedIp)).statusCode).toBe(401);
+
+    const blocked = await logIn('ana@mail.com', PASSWORD, blockedIp);
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json()).toEqual({ error: 'login-blocked' });
+    expect(sessionCookie(blocked)).toBeUndefined();
   });
 
   it('answers 403 for an unconfirmed account with the right password, without a cookie', async () => {

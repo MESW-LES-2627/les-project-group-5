@@ -1,3 +1,4 @@
+import { LoginAttemptPolicy } from '@instrument/domain';
 import type { AppDependencies } from './app';
 import type { Config } from './config/env';
 import { AccountEmails } from './features/accounts/AccountEmails';
@@ -27,6 +28,7 @@ export function createDependencies(config: Config): {
 } {
   const pool = createDatabasePool(config);
   const passwords = new ScryptPasswordHasher();
+  const loginAttemptPolicy = new LoginAttemptPolicy(5, 15 * 60 * 1000);
   const accounts = new AccountService(
     new PostgresAccountRepository(pool),
     passwords,
@@ -37,7 +39,7 @@ export function createDependencies(config: Config): {
     dependencies: {
       database: new PostgresDatabaseStatus(pool),
       accounts,
-      sessions: new SessionService(new PostgresSessionRepository(pool), passwords),
+      sessions: new SessionService(new PostgresSessionRepository(pool), passwords, loginAttemptPolicy),
       exerciseProgress: new ExerciseProgressService(new PostgresExerciseProgressRepository(pool)),
       settings: new SettingsService(new PostgresSettingsRepository(pool)),
       secureCookies: config.appBaseUrl.startsWith('https://'),
