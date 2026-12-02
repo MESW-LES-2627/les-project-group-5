@@ -1,3 +1,4 @@
+import { LoginAttemptPolicy } from '@instrument/domain';
 import type { Email, EmailSender } from '../../shared/email/EmailSender';
 import type {
   AccountRepository,
@@ -14,6 +15,7 @@ import type { AccountForLogin, SessionRepository, SessionUser } from './SessionR
 import { SessionService } from './SessionService';
 
 // Fakes used by the account tests, so they need no database, no slow hashing and send no email.
+export const TEST_LOGIN_ATTEMPT_POLICY = new LoginAttemptPolicy(5, 15 * 60 * 1000);
 
 /** An account kept by the in-memory repository. */
 export interface StoredAccount extends NewAccount {
@@ -147,6 +149,25 @@ export class InMemorySessionRepository implements SessionRepository {
       : null;
   }
 
+  async findRecentLoginAttempts(email: string, ipAddress: string, limit: number): Promise<Date[]> {
+    return this.accounts.loginAttempts
+      .filter((attempt) => attempt.email === email && attempt.ipAddress === ipAddress)
+      .sort((a, b) => b.attemptedAt.getTime() - a.attemptedAt.getTime())
+      .slice(0, limit)
+      .map((attempt) => attempt.attemptedAt);
+  }
+
+  async recordFailedLogin(email: string, ipAddress: string, attemptedAt: Date): Promise<void> {
+    this.accounts.loginAttempts.push({ email, ipAddress, attemptedAt });
+  }
+
+  async clearLoginAttempts(email: string, ipAddress: string): Promise<void> {
+    const remaining = this.accounts.loginAttempts.filter(
+      (attempt) => attempt.email !== email || attempt.ipAddress !== ipAddress,
+    );
+    this.accounts.loginAttempts.splice(0, this.accounts.loginAttempts.length, ...remaining);
+  }
+
   async createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
     this.sessions.set(tokenHash, { userId, expiresAt });
   }
@@ -175,7 +196,7 @@ export function fakeAccountDependencies() {
   const passwords = new FakePasswordHasher();
   return {
     accounts: new AccountService(accounts, passwords, new RecordingEmailSender(), new AccountEmails('https://app.example')),
-    sessions: new SessionService(new InMemorySessionRepository(accounts), passwords),
+    sessions: new SessionService(new InMemorySessionRepository(accounts), passwords, TEST_LOGIN_ATTEMPT_POLICY),
     secureCookies: false,
   };
 }

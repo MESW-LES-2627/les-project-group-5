@@ -40,8 +40,9 @@ export class SessionController {
         },
       },
       async (request, reply) => {
-        const result = await this.sessions.logIn(request.body.email, request.body.password);
+        const result = await this.sessions.logIn(request.body.email, request.body.password, request.ip);
         if (result.outcome === 'invalid') return reply.code(401).send({ error: 'invalid-credentials' });
+        if (result.outcome === 'blocked') return reply.code(429).send({ error: 'login-blocked' });
         if (result.outcome === 'not-confirmed') return reply.code(403).send({ error: 'email-not-confirmed' });
         reply.setCookie(SESSION_COOKIE, result.token, { ...this.cookieOptions(), expires: result.expiresAt });
         return reply.code(200).send({ email: result.email });

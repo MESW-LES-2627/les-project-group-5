@@ -12,7 +12,9 @@ const vercelUrl = process.env.VERCEL_URL;
 const config = readConfig(vercelUrl ? `https://${vercelUrl}` : undefined);
 const { dependencies } = createDependencies(config);
 
-const app = buildApp({ logger: true, ...dependencies });
+// Vercel's proxy replaces X-Forwarded-For with the player's real address, so it can be trusted here.
+// Without this, request.ip would be the proxy's address and every player would share the same login block.
+const app = buildApp({ logger: true, trustProxy: true, ...dependencies });
 const ready = app.ready();
 
 type NodeRequest = Parameters<typeof app.routing>[0];

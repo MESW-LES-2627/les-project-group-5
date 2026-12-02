@@ -3,11 +3,12 @@ import Fastify from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createRequireUser } from '../../app';
 import { SessionService } from '../../features/accounts/SessionService';
-import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository } from '../../features/accounts/testDoubles';
+import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, TEST_LOGIN_ATTEMPT_POLICY } from '../../features/accounts/testDoubles';
 import { userOf } from './CurrentUser';
 
 const NOW = new Date('2026-11-25T10:00:00Z');
 const PASSWORD = 'a long enough password';
+const IP = '192.0.2.1';
 const clock = { now: NOW };
 
 // Two confirmed accounts, and a server with one protected route that answers with the user it sees.
@@ -22,7 +23,12 @@ for (const email of ['ana@mail.com', 'bia@mail.com']) {
   });
 }
 for (const account of accounts.accounts) account.emailConfirmedAt = NOW;
-const sessions = new SessionService(new InMemorySessionRepository(accounts), passwords, () => clock.now);
+const sessions = new SessionService(
+  new InMemorySessionRepository(accounts),
+  passwords,
+  TEST_LOGIN_ATTEMPT_POLICY,
+  () => clock.now,
+);
 
 const app = Fastify();
 app.register(cookie);
@@ -32,7 +38,7 @@ app.get('/api/my-data', { preHandler: requireUser }, async (request) => ({ userI
 afterAll(() => app.close());
 
 async function tokenOf(email: string): Promise<string> {
-  const result = await sessions.logIn(email, PASSWORD);
+  const result = await sessions.logIn(email, PASSWORD, IP);
   if (result.outcome !== 'logged-in') throw new Error('login failed');
   return result.token;
 }
