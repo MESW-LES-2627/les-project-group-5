@@ -1,4 +1,4 @@
-import type { ExerciseProgressResult } from './api/ApiClient';
+import type { ExerciseProgressResult } from '../api/ApiClient';
 import type { GameExercise } from './exerciseData';
 
 /** Replays a fully completed level in its configured exercise order. */

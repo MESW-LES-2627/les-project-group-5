@@ -3,14 +3,14 @@ import type {
   ApiClient,
   ExerciseAttemptOutcome,
   ExerciseProgressResult,
-} from './api/ApiClient';
+} from '../api/ApiClient';
 import type { GameExercise } from './exerciseData';
 import { GameCompletionTransition } from './GameCompletionTransition';
 import { GameLevelReplay } from './GameLevelReplay';
 import { showAttemptSaveFailure, showFailedAttemptMessage } from './GameProgressFeedback';
 import { firstIncompleteExercise, NoteSequenceAttempt } from './GameProgress';
 import { GameLevelProgression } from './GameLevelProgression';
-import type { GamePage } from './pages/GamePage';
+import type { GamePage } from '../pages/GamePage';
 
 type ProgressApi = Pick<ApiClient, 'loadExerciseProgress' | 'recordExerciseAttempt' | 'restartExercise'>;
 type ProgressView = Pick<
