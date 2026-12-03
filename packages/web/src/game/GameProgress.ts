@@ -1,5 +1,5 @@
 import type { PitchClass } from '@instrument/domain';
-import type { ExerciseProgressResult } from './api/ApiClient';
+import type { ExerciseProgressResult } from '../api/ApiClient';
 import type { GameExercise } from './exerciseData';
 
 export type NoteAttemptResult = 'incorrect' | 'correct' | 'completed';

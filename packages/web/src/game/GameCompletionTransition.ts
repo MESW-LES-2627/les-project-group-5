@@ -1,4 +1,4 @@
-import type { GamePage } from './pages/GamePage';
+import type { GamePage } from '../pages/GamePage';
 
 const FEEDBACK_DURATION_MS = 2500;
 type CompletionView = Pick<GamePage, 'showCompletionFeedback' | 'clearCompletionFeedback'>;

@@ -1,5 +1,5 @@
 import type { Degree, Scale } from '@instrument/domain';
-import type { Synth } from './audio/Synth';
+import type { Synth } from '../audio/Synth';
 
 const NOTE_DURATION_MS = 500;
 const NOTE_GAP_MS = 150;

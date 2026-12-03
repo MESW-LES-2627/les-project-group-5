@@ -7,9 +7,9 @@ import type {
   ExerciseProgressStatus,
   LoadExerciseProgressAnswer,
   SaveExerciseProgressAnswer,
-} from './api/ApiClient';
+} from '../api/ApiClient';
 import type { GameExercise } from './exerciseData';
-import type { GameLevelNavigationState } from './pages/GameLevelNavigation';
+import type { GameLevelNavigationState } from '../pages/GameLevelNavigation';
 
 function exercise(id: number, level: number): GameExercise {
   const scale = ScaleType.fromId('major');

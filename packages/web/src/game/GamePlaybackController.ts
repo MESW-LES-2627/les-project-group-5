@@ -1,9 +1,9 @@
 import { DEGREES, type Degree, type Instrument } from '@instrument/domain';
-import type { SoundOutput } from './audio/SoundOutput';
-import type { Synth } from './audio/Synth';
-import type { InstrumentLoop } from './instrument/InstrumentLoop';
-import type { GamePage } from './pages/GamePage';
-import type { InstrumentPage } from './pages/InstrumentPage';
+import type { SoundOutput } from '../audio/SoundOutput';
+import type { Synth } from '../audio/Synth';
+import type { InstrumentLoop } from '../instrument/InstrumentLoop';
+import type { GamePage } from '../pages/GamePage';
+import type { InstrumentPage } from '../pages/InstrumentPage';
 import { MelodyPlayback } from './MelodyPlayback';
 
 /** Connects the Game button to timed audio playback and the shared instrument display. */

@@ -1,4 +1,4 @@
-import type { GameExercise } from '../exerciseData';
+import type { GameExercise } from '../game/exerciseData';
 
 export interface GameLevelNavigationState {
   level: number;

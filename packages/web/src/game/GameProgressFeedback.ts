@@ -1,6 +1,6 @@
-import type { ExerciseProgressStatus } from './api/ApiClient';
+import type { ExerciseProgressStatus } from '../api/ApiClient';
 import type { NoteSequenceAttempt } from './GameProgress';
-import type { GamePage } from './pages/GamePage';
+import type { GamePage } from '../pages/GamePage';
 
 type ProgressFeedbackView = Pick<GamePage, 'setProgressCount' | 'setPlaybackState' | 'showProgressMessage'>;
 
