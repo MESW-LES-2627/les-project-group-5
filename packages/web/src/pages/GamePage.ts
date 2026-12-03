@@ -26,6 +26,8 @@ export class GamePage {
   private progressRetryHandler: (() => void) | null = null;
   private progressStatus: ExerciseProgressStatus | null = null;
   private readonly exerciseList: HTMLElement;
+  private readonly levelInfoButton: HTMLButtonElement;
+  private readonly levelInfoDialog: HTMLDialogElement;
 
   constructor(root: HTMLElement) {
     this.stageArea = find(root, '.stage-area');
@@ -42,7 +44,36 @@ export class GamePage {
     this.exerciseList.className = 'game-exercise-list';
     this.exerciseList.hidden = true;
     this.exerciseList.setAttribute('aria-label', 'Exercise overview');
-    this.stageArea.before(this.exerciseList);
+    /**
+     * create info level button and dialog for show levels
+     */
+    this.levelInfoButton = document.createElement('button');
+    this.levelInfoButton.type = 'button';
+    this.levelInfoButton.className = 'game-level-info-button';
+    this.levelInfoButton.textContent = 'Level info';
+    this.levelInfoButton.hidden = true;
+    this.levelInfoButton.setAttribute('aria-haspopup', 'dialog');
+
+    this.levelInfoDialog = document.createElement('dialog');
+    this.levelInfoDialog.className = 'game-level-info-dialog';
+    this.levelInfoDialog.setAttribute('aria-label', 'Exercise levels');
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.textContent = '×';
+    closeButton.setAttribute('aria-label', 'Close level info');
+    closeButton.className = 'game-level-info-close';
+
+    this.levelInfoDialog.append(closeButton, this.exerciseList);
+    this.stageArea.before(this.levelInfoButton, this.levelInfoDialog);
+
+    this.levelInfoButton.addEventListener('click', () => {
+      this.levelInfoDialog.showModal();
+    });
+    closeButton.addEventListener('click', () => {
+      this.levelInfoDialog.close();
+    });
+
     this.controls.addEventListener('click', (event) => this.handleControlsClick(event));
     this.levelNavigation = new GameLevelNavigation(stage);
     this.completionFeedback = new GameCompletionFeedback(stage);
@@ -98,7 +129,11 @@ export class GamePage {
   ): void {
     this.exerciseList.replaceChildren();
     this.exerciseList.hidden = !this.visible || exercises.length === 0;
+    this.levelInfoButton.hidden = !this.visible;
 
+    if (!this.visible && this.levelInfoDialog.open) {
+      this.levelInfoDialog.close();
+    }
     const resultsById = new Map(results.map((result) => [result.exerciseId, result]));
 
     for (const level of availableLevels(exercises)) {
