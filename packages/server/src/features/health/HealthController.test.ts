@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../app';
 import type { DatabaseStatus } from './DatabaseStatus';
 import { fakeAccountDependencies } from '../accounts/testDoubles';
+import { fakeExerciseProgressService } from '../gameProgress/testDoubles';
 import { fakeSettingsDependencies } from '../settings/testDoubles';
 
 /** A database status that answers whatever the test chooses, so tests need no real database. */
@@ -13,12 +14,14 @@ const onlineApp = buildApp({
   logger: false,
   database: fakeDatabase(true),
   ...fakeAccountDependencies(),
+  exerciseProgress: fakeExerciseProgressService(),
   ...fakeSettingsDependencies(),
 });
 const offlineApp = buildApp({
   logger: false,
   database: fakeDatabase(false),
   ...fakeAccountDependencies(),
+  exerciseProgress: fakeExerciseProgressService(),
   ...fakeSettingsDependencies(),
 });
 afterAll(async () => {

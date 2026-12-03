@@ -64,19 +64,24 @@ package "Accounts" #ECFDF5 {
   }
   class ConfirmationLink as "Confirmation Link" {
     valid for 24 hours
+    can be sent again
   }
   class Session {
     valid for 30 days
   }
+  class ResetLink as "Password Reset Link" {
+    valid for 30 minutes
+  }
 }
 
 package "Game" #FFF7ED {
-  class Progress {
-    unlocked level
-    best result per exercise
+  class ExerciseProgress as "Exercise Progress" {
+    status : In progress | Completed | Failed
+    total attempts : number
+    best attempts : 1..3
   }
   class Attempt {
-    result : Passed | Failed
+    result : Completed | Failed
   }
   class Exercise {
     title
@@ -94,8 +99,7 @@ Player "1" -down- "*" HandGesture : makes >
 Player "1" -down- "1" Instrument : plays >
 Player "1" -down- "1" Preferences : chooses >
 Player "1" -down- "0..1" Account : owns >
-Player "1" -down- "1" Progress : has >
-Player "1" -down- "*" Attempt : makes >
+Player "1" -down- "*" ExerciseProgress : has >
 
 ' Playing
 CalibrationProfile "1" -right- "*" HandGesture : normalizes >
@@ -115,11 +119,12 @@ Scale "1" *-down- "8" Degree
 ' Accounts
 Account "1" -down- "0..1" ConfirmationLink : confirmed with >
 Account "1" -down- "*" Session : logged in with\n(one per device) >
-Account "1" -down- "0..1" Preferences : keeps a copy of >
-Account "1" -down- "0..1" Progress : saves >
+Account "1" -down- "0..1" Preferences : keeps a saved copy of\n(versioned) >
+Account "1" -down- "*" ExerciseProgress : saves >
+Account "1" -down- "0..1" ResetLink : resets password with >
 
 ' Game
-Progress "1" -down- "*" Exercise : unlocks >
-Attempt "*" -down- "1" Exercise : tries >
+ExerciseProgress "*" -down- "1" Exercise : of >
+ExerciseProgress "1" -down- "0..3" Attempt : current round >
 Exercise "1" *-down- "1" Melody
 @enduml

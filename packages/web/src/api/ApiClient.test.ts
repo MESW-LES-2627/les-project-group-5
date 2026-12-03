@@ -229,6 +229,7 @@ describe('ApiClient.logIn', () => {
   it.each([
     [401, { kind: 'invalid' }],
     [403, { kind: 'not-confirmed' }],
+    [429, { kind: 'blocked' }],
     [500, { kind: 'failed' }],
   ] as const)('maps status %i', async (status, answer) => {
     expect(await new ApiClient(answering(status, {})).logIn('ana@mail.com', 'x')).toEqual(answer);
@@ -266,6 +267,54 @@ describe('ApiClient.currentUser and logOut', () => {
     };
     expect(await new ApiClient(recording).logOut()).toBe(true);
     expect(method).toBe('DELETE');
+  });
+});
+
+describe('ApiClient exercise progress', () => {
+  const savedResult = {
+    exerciseId: '4',
+    status: 'in-progress',
+    attempts: 2,
+    attemptsInRound: 2,
+    bestAttempts: null,
+  } as const;
+
+  it('loads the signed-in player exercise results', async () => {
+    const api = new ApiClient(answering(200, { results: [savedResult] }));
+    expect(await api.loadExerciseProgress()).toEqual({ kind: 'loaded', results: [savedResult] });
+  });
+
+  it('records an attempt using the exercise id and outcome', async () => {
+    let request: { url: string; init?: RequestInit } | undefined;
+    const recording: typeof fetch = async (input, init) => {
+      request = { url: String(input), init };
+      return new Response(JSON.stringify(savedResult), { status: 200 });
+    };
+
+    expect(await new ApiClient(recording).recordExerciseAttempt('4', 'failed'))
+      .toEqual({ kind: 'saved', result: savedResult });
+    expect(request?.url).toBe('/api/game-progress/4/attempts');
+    expect(request?.init?.method).toBe('POST');
+    expect(JSON.parse(String(request?.init?.body))).toEqual({ outcome: 'failed' });
+  });
+
+  it('restarts a failed exercise and reports server conflicts', async () => {
+    let url = '';
+    const recording: typeof fetch = async (input) => {
+      url = String(input);
+      return new Response(JSON.stringify({ ...savedResult, attemptsInRound: 0 }), { status: 200 });
+    };
+    expect(await new ApiClient(recording).restartExercise('4')).toMatchObject({ kind: 'saved' });
+    expect(url).toBe('/api/game-progress/4/restart');
+    expect(await new ApiClient(answering(409, {})).restartExercise('4')).toEqual({ kind: 'conflict' });
+  });
+
+  it('reports malformed or unavailable progress responses as failed', async () => {
+    expect(await new ApiClient(answering(200, { results: ['bad'] })).loadExerciseProgress()).toEqual({ kind: 'failed' });
+    expect(await new ApiClient(answering(200, {
+      results: [{ ...savedResult, bestAttempts: 4 }],
+    })).loadExerciseProgress()).toEqual({ kind: 'failed' });
+    expect(await new ApiClient(answering(500, {})).loadExerciseProgress()).toEqual({ kind: 'failed' });
   });
 });
 

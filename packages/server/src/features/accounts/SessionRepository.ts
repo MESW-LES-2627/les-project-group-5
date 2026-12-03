@@ -19,6 +19,15 @@ export interface SessionRepository {
   /** The account with this (normalized) email, or null if there is none. */
   findAccountForLogin(email: string): Promise<AccountForLogin | null>;
 
+  /** The newest failed attempts for this normalized email and IP address. */
+  findRecentLoginAttempts(email: string, ipAddress: string, limit: number): Promise<Date[]>;
+
+  /** Records a failed login, including attempts for emails with no account. */
+  recordFailedLogin(email: string, ipAddress: string, attemptedAt: Date): Promise<void>;
+
+  /** Clears failed attempts for this email/IP pair only. */
+  clearLoginAttempts(email: string, ipAddress: string): Promise<void>;
+
   createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
 
   /** The user of the session, or null if the session doesn't exist or expired before `now`. */

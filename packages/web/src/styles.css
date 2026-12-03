@@ -898,6 +898,89 @@ svg {
   display: none;
 }
 
+.game-level-navigation {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+
+.game-level-navigation[hidden] {
+  display: none;
+}
+
+.game-completion-feedback {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  left: 50%;
+  width: min(86%, 520px);
+  padding: 22px 28px;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(255, 139, 62, 0.6);
+  border-radius: 16px;
+  color: #fff;
+  background: rgba(15, 12, 10, 0.92);
+  box-shadow: 0 0 35px rgba(255, 124, 31, 0.28);
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 700;
+  text-align: center;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+}
+
+.game-completion-feedback[hidden] {
+  display: none;
+}
+
+.game-level-arrow {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(8, 8, 7, 0.82);
+  font-size: 32px;
+  line-height: 1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.game-level-previous {
+  left: 12px;
+}
+
+.game-level-next {
+  right: 12px;
+}
+
+.game-level-arrow:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: #30251d;
+}
+
+.game-level-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.game-level-next[data-locked='true'] {
+  border-color: rgba(255, 190, 130, 0.55);
+}
+
+.game-level-next[data-locked='true']::after {
+  position: absolute;
+  top: calc(100% + 5px);
+  content: 'LOCKED';
+  color: #ffbd8d;
+  font: 9px var(--mono);
+}
+
 /* Without exercise data, keep the player's Instrument notes and pointer out of the Game view. */
 .game-mode.game-empty .cells,
 .game-mode.game-empty .pointer {
@@ -924,6 +1007,10 @@ svg {
   text-shadow: 0 1px 5px #000;
 }
 
+.game-level-state {
+  z-index: 6;
+}
+
 .game-empty-message h1 {
   margin: 0;
   font-size: 22px;
@@ -933,6 +1020,45 @@ svg {
   margin: 8px 0 0;
   color: #e0dad1;
   font-size: 14px;
+}
+
+.game-level-exercises {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 360px);
+  margin: 16px auto 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.game-level-exercises li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #f5eee7;
+  font-size: 12px;
+}
+
+.game-level-exercises li span:last-child {
+  flex: 0 0 auto;
+  color: #ffbd8d;
+  font-size: 10px;
+}
+
+.game-retry {
+  margin-top: 16px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 99px;
+  color: #fff;
+  background: var(--orange-strong);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: auto;
 }
 
 .game-heading {
@@ -1055,6 +1181,39 @@ svg {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.3;
+}
+
+.game-result {
+  min-width: 120px;
+  color: #e0dad1;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.game-attempts,
+.game-best-attempts,
+.game-progress-message {
+  margin: 0;
+}
+
+.game-progress-message:not(:empty) {
+  margin-top: 4px;
+  color: #ffbd8d;
+}
+
+.game-restart {
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 99px;
+  color: #fff;
+  background: #38332e;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.game-restart:hover {
+  background: #4a423a;
 }
 
 .game-play {
@@ -1341,6 +1500,20 @@ svg {
     inset: 0;
   }
 
+  .game-level-arrow {
+    width: 38px;
+    height: 38px;
+    font-size: 26px;
+  }
+
+  .game-level-previous {
+    left: 5px;
+  }
+
+  .game-level-next {
+    right: 5px;
+  }
+
   .game-heading {
     top: 2%;
     left: 3%;
@@ -1377,10 +1550,22 @@ svg {
     bottom: auto;
     left: 3%;
     gap: 8px;
+    flex-wrap: wrap;
+    justify-content: space-between;
   }
 
   .game-instructions {
     max-width: 55%;
+    font-size: 10px;
+  }
+
+  .game-result {
+    min-width: 90px;
+    font-size: 9px;
+  }
+
+  .game-restart {
+    padding: 7px 10px;
     font-size: 10px;
   }
 
