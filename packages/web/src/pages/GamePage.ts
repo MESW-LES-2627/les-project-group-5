@@ -39,7 +39,19 @@ export class GamePage {
     this.controls.hidden = true;
     this.controls.setAttribute('aria-label', 'Exercise controls');
     const stage = find(root, '.stage');
+    // stage.append(this.controls);
+    const mobileLayout = window.matchMedia('(max-width: 720px)');
+
+const placeGameControls = () => {
+  if (mobileLayout.matches) {
+    stage.before(this.controls);
+  } else {
     stage.append(this.controls);
+  }
+};
+
+placeGameControls();
+mobileLayout.addEventListener('change', placeGameControls);
     this.exerciseList = document.createElement('section');
     this.exerciseList.className = 'game-exercise-list';
     this.exerciseList.hidden = true;
@@ -65,8 +77,8 @@ export class GamePage {
     closeButton.className = 'game-level-info-close';
 
     this.levelInfoDialog.append(closeButton, this.exerciseList);
-    this.stageArea.before(this.levelInfoButton, this.levelInfoDialog);
 
+    this.stageArea.before(this.levelInfoDialog);
     this.levelInfoButton.addEventListener('click', () => {
       this.levelInfoDialog.showModal();
     });
@@ -129,11 +141,6 @@ export class GamePage {
   ): void {
     this.exerciseList.replaceChildren();
     this.exerciseList.hidden = !this.visible || exercises.length === 0;
-    this.levelInfoButton.hidden = !this.visible;
-
-    if (!this.visible && this.levelInfoDialog.open) {
-      this.levelInfoDialog.close();
-    }
     const resultsById = new Map(results.map((result) => [result.exerciseId, result]));
 
     for (const level of availableLevels(exercises)) {
@@ -257,6 +264,11 @@ export class GamePage {
 
   setVisible(visible: boolean): void {
     this.visible = visible;
+    this.levelInfoButton.hidden = !visible;
+
+    if (!visible && this.levelInfoDialog.open) {
+      this.levelInfoDialog.close();
+    }
     this.exerciseList.hidden = !visible || this.exerciseList.childElementCount === 0;
     if (!visible) this.clearCompletionFeedback();
     this.stageArea.classList.toggle('game-mode', visible);
@@ -368,11 +380,13 @@ export class GamePage {
         </div>
         <div class="game-title">
           <p class="exercise-title"></p>
-          <h1>Listen, remember, repeat</h1>
+          <p>Listen, remember, repeat</p>
           <p class="exercise-scale"></p>
         </div>
-        <ol class="game-progress" aria-label="Notes to reproduce"></ol>
-      </div>
+        <div class="game-heading-progress">
+         <ol class="game-progress" aria-label="Notes to reproduce"></ol>
+        </div>  
+    </div>
       <div class="game-action">
         <p class="game-instructions">
           Listen to the notes, then play them back in the same order.
@@ -390,6 +404,7 @@ export class GamePage {
           <span class="game-play-label">Play melody</span>
         </button>
       </div>`;
+    find(this.controls, '.game-heading-progress').prepend(this.levelInfoButton);
     find(this.controls, '.level-number').textContent = String(exercise.level).padStart(2, '0');
     find(this.controls, '.exercise-title').textContent = exercise.title;
     find(this.controls, '.exercise-scale').textContent = `${scale.root} ${scale.type.name}`;
