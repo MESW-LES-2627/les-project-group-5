@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { PasswordHasher } from './PasswordHasher';
 import { hashToken } from './SecretToken';
 import { SessionService } from './SessionService';
-import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository } from './testDoubles';
+import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, TEST_LOGIN_ATTEMPT_POLICY } from './testDoubles';
 
 const NOW = new Date('2026-11-11T10:00:00Z');
 const PASSWORD = 'a long enough password';
+const IP = '192.0.2.1';
+const OTHER_IP = '192.0.2.2';
 
 /** A repository with one confirmed and one unconfirmed account. */
 async function setUp(clock = { now: NOW }, passwords: PasswordHasher = new FakePasswordHasher()) {
@@ -20,13 +22,13 @@ async function setUp(clock = { now: NOW }, passwords: PasswordHasher = new FakeP
   }
   accounts.accounts[0].emailConfirmedAt = NOW;
   const sessions = new InMemorySessionRepository(accounts);
-  return { sessions, service: new SessionService(sessions, passwords, () => clock.now) };
+  return { accounts, sessions, service: new SessionService(sessions, passwords, TEST_LOGIN_ATTEMPT_POLICY, () => clock.now) };
 }
 
 describe('SessionService.logIn', () => {
   it('starts a session for a confirmed account with the right password', async () => {
     const { sessions, service } = await setUp();
-    const result = await service.logIn(' Ana@Mail.com ', PASSWORD);
+    const result = await service.logIn(' Ana@Mail.com ', PASSWORD, IP);
     expect(result.outcome).toBe('logged-in');
     if (result.outcome !== 'logged-in') return;
     expect(result.email).toBe('ana@mail.com');
@@ -37,15 +39,48 @@ describe('SessionService.logIn', () => {
 
   it('makes the session last 30 days', async () => {
     const { service } = await setUp();
-    const result = await service.logIn('ana@mail.com', PASSWORD);
+    const result = await service.logIn('ana@mail.com', PASSWORD, IP);
     expect(result.outcome === 'logged-in' && result.expiresAt).toEqual(new Date('2026-12-11T10:00:00Z'));
   });
 
   it('gives the same answer for a wrong password and for an email with no account', async () => {
     const { sessions, service } = await setUp();
-    expect(await service.logIn('ana@mail.com', 'wrong password!!')).toEqual({ outcome: 'invalid' });
-    expect(await service.logIn('nobody@mail.com', PASSWORD)).toEqual({ outcome: 'invalid' });
+    expect(await service.logIn('ana@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
+    expect(await service.logIn('nobody@mail.com', PASSWORD, IP)).toEqual({ outcome: 'invalid' });
     expect(sessions.sessions.size).toBe(0);
+  });
+
+  it('blocks only the same email and IP after the configured number of failures', async () => {
+    const { service } = await setUp();
+    for (let attempt = 0; attempt < TEST_LOGIN_ATTEMPT_POLICY.attemptLimit; attempt += 1) {
+      expect(await service.logIn('ana@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
+    }
+
+    expect((await service.logIn('ana@mail.com', PASSWORD, OTHER_IP)).outcome).toBe('logged-in');
+    expect(await service.logIn('new@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
+    expect(await service.logIn('ana@mail.com', PASSWORD, IP)).toEqual({ outcome: 'blocked' });
+  });
+
+  it('starts a new failure streak after the 15-minute lockout expires', async () => {
+    const clock = { now: NOW };
+    const { accounts, service } = await setUp(clock);
+    for (let attempt = 0; attempt < TEST_LOGIN_ATTEMPT_POLICY.attemptLimit; attempt += 1) {
+      await service.logIn('ana@mail.com', 'wrong password!!', IP);
+    }
+
+    clock.now = new Date(NOW.getTime() + 15 * 60 * 1000);
+    expect(await service.logIn('ana@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
+    expect(await service.logIn('ana@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
+    expect(accounts.loginAttempts).toHaveLength(2);
+  });
+
+  it('clears only the matching email/IP attempts after a successful login', async () => {
+    const { accounts, service } = await setUp();
+    await service.logIn('ana@mail.com', 'wrong password!!', IP);
+    await service.logIn('new@mail.com', 'wrong password!!', IP);
+
+    expect((await service.logIn('ana@mail.com', PASSWORD, IP)).outcome).toBe('logged-in');
+    expect(accounts.loginAttempts).toEqual([{ email: 'new@mail.com', ipAddress: IP, attemptedAt: NOW }]);
   });
 
   it('checks a password even when the email has no account, so both answers take as long', async () => {
@@ -58,19 +93,19 @@ describe('SessionService.logIn', () => {
       },
     };
     const { service } = await setUp({ now: NOW }, counting);
-    await service.logIn('nobody@mail.com', PASSWORD);
+    await service.logIn('nobody@mail.com', PASSWORD, IP);
     expect(checked).toHaveLength(1);
   });
 
   it('says "not confirmed" for an unconfirmed account with the right password, and starts no session', async () => {
     const { sessions, service } = await setUp();
-    expect(await service.logIn('new@mail.com', PASSWORD)).toEqual({ outcome: 'not-confirmed' });
+    expect(await service.logIn('new@mail.com', PASSWORD, IP)).toEqual({ outcome: 'not-confirmed' });
     expect(sessions.sessions.size).toBe(0);
   });
 
   it('says "invalid" for an unconfirmed account with a wrong password', async () => {
     const { service } = await setUp();
-    expect(await service.logIn('new@mail.com', 'wrong password!!')).toEqual({ outcome: 'invalid' });
+    expect(await service.logIn('new@mail.com', 'wrong password!!', IP)).toEqual({ outcome: 'invalid' });
   });
 
   it('deletes the expired sessions of every user when someone logs in', async () => {
@@ -80,10 +115,10 @@ describe('SessionService.logIn', () => {
     sessions.sessions.set('still-valid', { userId: 'someone-else', expiresAt: new Date('2026-11-12T10:00:00Z') });
 
     // A failed login changes nothing.
-    await service.logIn('ana@mail.com', 'wrong password!!');
+    await service.logIn('ana@mail.com', 'wrong password!!', IP);
     expect(sessions.sessions.has('expired')).toBe(true);
 
-    await service.logIn('ana@mail.com', PASSWORD);
+    await service.logIn('ana@mail.com', PASSWORD, IP);
     expect(sessions.sessions.has('expired')).toBe(false);
     expect(sessions.sessions.has('still-valid')).toBe(true);
   });
@@ -92,7 +127,7 @@ describe('SessionService.logIn', () => {
 describe('SessionService.currentUser and logOut', () => {
   async function loggedIn(clock = { now: NOW }) {
     const setup = await setUp(clock);
-    const result = await setup.service.logIn('ana@mail.com', PASSWORD);
+    const result = await setup.service.logIn('ana@mail.com', PASSWORD, IP);
     if (result.outcome !== 'logged-in') throw new Error('login failed');
     return { ...setup, token: result.token };
   }
@@ -113,7 +148,7 @@ describe('SessionService.currentUser and logOut', () => {
 
   it('ends only the session that logs out', async () => {
     const { service, token } = await loggedIn();
-    const other = await service.logIn('ana@mail.com', PASSWORD);
+    const other = await service.logIn('ana@mail.com', PASSWORD, IP);
     if (other.outcome !== 'logged-in') throw new Error('login failed');
 
     await service.logOut(token);
