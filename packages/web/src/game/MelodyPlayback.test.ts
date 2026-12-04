@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Scale, ScaleType } from '@instrument/domain';
 import { MelodyPlayback } from './MelodyPlayback';
-import type { Synth } from './audio/Synth';
+import type { Synth } from '../audio/Synth';
 
 class RecordingSynth implements Synth {
   readonly calls: string[] = [];

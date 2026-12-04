@@ -4,6 +4,7 @@ import { appHeader } from './appHeader';
 /** The texts from US-E1-04 for each answer that keeps the person on this page. */
 const MESSAGES: Record<Exclude<LogInAnswer['kind'], 'logged-in'>, string> = {
   invalid: 'Invalid email or password.',
+  blocked: 'Too many attempts. Please try again in a few minutes.',
   // The "Didn't get the email?" link under the form sends a new one (US-E1-03).
   'not-confirmed': 'Please confirm your email first.',
   failed: 'Something went wrong. Check your connection and try again.',

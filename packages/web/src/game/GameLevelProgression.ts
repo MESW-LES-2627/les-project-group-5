@@ -1,8 +1,8 @@
-import type { ExerciseProgressResult } from './api/ApiClient';
+import type { ExerciseProgressResult } from '../api/ApiClient';
 import type { GameExercise } from './exerciseData';
 import { availableLevels, firstIncompleteExerciseInLevel, isLevelUnlocked } from './GameProgress';
-import type { GameLevelNavigationState } from './pages/GameLevelNavigation';
-import type { GamePage } from './pages/GamePage';
+import type { GameLevelNavigationState } from '../pages/GameLevelNavigation';
+import type { GamePage } from '../pages/GamePage';
 
 type LevelProgressView = Pick<
   GamePage,

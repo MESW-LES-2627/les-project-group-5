@@ -14,6 +14,29 @@ export class PostgresSessionRepository implements SessionRepository {
     return row ? { userId: row.id, passwordHash: row.password_hash, emailConfirmed: row.email_confirmed } : null;
   }
 
+  async findRecentLoginAttempts(email: string, ipAddress: string, limit: number): Promise<Date[]> {
+    const result = await this.pool.query<{ attempted_at: Date }>(
+      `SELECT attempted_at
+       FROM login_attempts
+       WHERE email = $1 AND ip_address = $2::inet
+       ORDER BY attempted_at DESC
+       LIMIT $3`,
+      [email, ipAddress, limit],
+    );
+    return result.rows.map((row) => row.attempted_at);
+  }
+
+  async recordFailedLogin(email: string, ipAddress: string, attemptedAt: Date): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO login_attempts (email, ip_address, attempted_at) VALUES ($1, $2::inet, $3)',
+      [email, ipAddress, attemptedAt],
+    );
+  }
+
+  async clearLoginAttempts(email: string, ipAddress: string): Promise<void> {
+    await this.pool.query('DELETE FROM login_attempts WHERE email = $1 AND ip_address = $2::inet', [email, ipAddress]);
+  }
+
   async createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
     await this.pool.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [
       tokenHash,

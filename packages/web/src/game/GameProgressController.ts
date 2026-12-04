@@ -3,14 +3,14 @@ import type {
   ApiClient,
   ExerciseAttemptOutcome,
   ExerciseProgressResult,
-} from './api/ApiClient';
+} from '../api/ApiClient';
 import type { GameExercise } from './exerciseData';
 import { GameCompletionTransition } from './GameCompletionTransition';
 import { GameLevelReplay } from './GameLevelReplay';
 import { showAttemptSaveFailure, showFailedAttemptMessage } from './GameProgressFeedback';
 import { firstIncompleteExercise, NoteSequenceAttempt } from './GameProgress';
 import { GameLevelProgression } from './GameLevelProgression';
-import type { GamePage } from './pages/GamePage';
+import type { GamePage } from '../pages/GamePage';
 
 type ProgressApi = Pick<ApiClient, 'loadExerciseProgress' | 'recordExerciseAttempt' | 'restartExercise'>;
 type ProgressView = Pick<
@@ -22,6 +22,7 @@ type ProgressView = Pick<
   | 'onRepeatLevel'
   | 'onLevelNavigate'
   | 'setExercise'
+  | 'setExerciseList'
   | 'setLevelNavigation'
   | 'setAttemptCount'
   | 'setBestAttemptCount'
@@ -48,7 +49,7 @@ export class GameProgressController {
   private readonly completionTransition: GameCompletionTransition;
   private currentExercise: GameExercise | null = null;
   private sequenceAttempt = new NoteSequenceAttempt([]);
-  private pendingCompletion: { noteStopped: boolean; saved: boolean } | null = null;
+  private pendingCompletion: { noteStopped: boolean; saved: boolean; stars: number } | null = null;
   private progressIsLoaded = false;
   private progressSaving = false;
   private loadToken = 0;
@@ -66,6 +67,7 @@ export class GameProgressController {
         this.levelReplay.cancel();
         this.currentExercise = exercise;
         if (exercise) this.showExercise(exercise);
+        else this.refreshExerciseList();
       },
     );
     this.completionTransition = new GameCompletionTransition(
@@ -93,6 +95,7 @@ export class GameProgressController {
     this.levelReplay.cancel();
     this.levelProgression.clear();
     this.page.showLoadError(message);
+    this.refreshExerciseList();
   }
 
   async loadProgress(): Promise<boolean> {
@@ -103,6 +106,7 @@ export class GameProgressController {
     if (answer.kind === 'failed') {
       this.clearCompletionTransition();
       this.progressIsLoaded = false;
+      this.refreshExerciseList();
       this.currentExercise = null;
       this.levelProgression.clear();
       this.page.showProgressLoadError('Check your connection, then try again.');
@@ -129,6 +133,7 @@ export class GameProgressController {
     this.pendingCompletion = null;
     this.levelProgression.clear();
     this.page.setExercise(null);
+    this.refreshExerciseList();
   }
 
   noteStopped(): void {
@@ -150,6 +155,7 @@ export class GameProgressController {
       this.pendingCompletion = {
         noteStopped: false,
         saved: false,
+        stars: 0,
       };
       this.page.setPlaybackState('finishing');
       await this.saveAttempt('completed');
@@ -221,6 +227,7 @@ export class GameProgressController {
     this.currentExercise = null;
     this.levelProgression.clear();
     this.page.setExercise(null);
+    this.refreshExerciseList();
     return null;
   }
 
@@ -229,6 +236,7 @@ export class GameProgressController {
     this.sequenceAttempt = new NoteSequenceAttempt(exercise.sequence);
     const result = this.results.get(String(exercise.id));
     this.page.setExercise(exercise);
+    this.refreshExerciseList();
     this.page.setAttemptCount(result?.attemptsInRound ?? 0);
     this.page.setBestAttemptCount(result?.bestAttempts ?? null);
     this.page.setProgressStatus(result?.status ?? 'in-progress');
@@ -330,6 +338,7 @@ export class GameProgressController {
     outcome: ExerciseAttemptOutcome,
   ): void {
     this.results.set(result.exerciseId, result);
+    this.refreshExerciseList();
     this.page.setAttemptCount(result.attemptsInRound);
     this.page.setBestAttemptCount(result.bestAttempts);
     const replayFailed = outcome === 'failed'
@@ -341,6 +350,7 @@ export class GameProgressController {
     if (outcome === 'completed') {
       if (this.pendingCompletion) {
         this.pendingCompletion.saved = true;
+        this.pendingCompletion.stars = 4 - result.attemptsInRound;
         this.page.showProgressMessage('Exercise complete. Release the last note to continue.');
         this.finishPendingCompletion();
       }
@@ -357,7 +367,7 @@ export class GameProgressController {
     const pending = this.pendingCompletion;
     if (!pending?.saved || !pending.noteStopped) return;
     this.pendingCompletion = null;
-    this.completionTransition.start();
+    this.completionTransition.start(pending.stars);
   }
 
   private async advanceAfterCompletion(): Promise<void> {
@@ -377,5 +387,13 @@ export class GameProgressController {
     if (await this.loadProgress() && this.currentExercise) {
       this.page.showProgressMessage('Progress was refreshed from your account.');
     }
+  }
+
+  private refreshExerciseList(): void {
+    this.page.setExerciseList(
+      this.progressIsLoaded ? (this.exercises ?? []) : [],
+      [...this.results.values()],
+      this.currentExercise ? String(this.currentExercise.id) : null,
+    );
   }
 }

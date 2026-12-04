@@ -229,6 +229,7 @@ describe('ApiClient.logIn', () => {
   it.each([
     [401, { kind: 'invalid' }],
     [403, { kind: 'not-confirmed' }],
+    [429, { kind: 'blocked' }],
     [500, { kind: 'failed' }],
   ] as const)('maps status %i', async (status, answer) => {
     expect(await new ApiClient(answering(status, {})).logIn('ana@mail.com', 'x')).toEqual(answer);

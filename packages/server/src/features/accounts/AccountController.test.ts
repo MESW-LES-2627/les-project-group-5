@@ -3,7 +3,7 @@ import { buildApp } from '../../app';
 import { AccountEmails } from './AccountEmails';
 import { AccountService } from './AccountService';
 import { SessionService } from './SessionService';
-import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, RecordingEmailSender } from './testDoubles';
+import { FakePasswordHasher, InMemoryAccountRepository, InMemorySessionRepository, RecordingEmailSender, TEST_LOGIN_ATTEMPT_POLICY } from './testDoubles';
 import { fakeExerciseProgressService } from '../gameProgress/testDoubles';
 import { fakeSettingsDependencies } from '../settings/testDoubles';
 
@@ -21,7 +21,11 @@ const app = buildApp({
     // No real waiting for the minimum duration of a resend.
     async () => {},
   ),
-  sessions: new SessionService(new InMemorySessionRepository(accounts), new FakePasswordHasher()),
+  sessions: new SessionService(
+    new InMemorySessionRepository(accounts),
+    new FakePasswordHasher(),
+    TEST_LOGIN_ATTEMPT_POLICY,
+  ),
   ...fakeSettingsDependencies(),
   secureCookies: false,
   exerciseProgress: fakeExerciseProgressService(),
