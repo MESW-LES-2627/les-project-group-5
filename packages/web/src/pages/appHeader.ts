@@ -9,7 +9,7 @@ export type CurrentPage = 'instrument' | 'settings' | 'game' | 'sign-up' | 'logi
 export function appHeader(current: CurrentPage): string {
   return `
     <header class="app-header">
-      <a class="brand" href="#/">Web-based Gesture Instrument</a>
+      <a class="brand" href="#/"></a>
       <nav aria-label="Main navigation">
         <a href="#/" class="${active(current, 'instrument')}" ${ariaCurrent(current, 'instrument')}>Instrument</a>
         <!-- main.ts reveals this link only after it confirms the player is logged in. -->

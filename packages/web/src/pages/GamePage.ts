@@ -1,10 +1,10 @@
 import { Scale } from '@instrument/domain';
-import type { ExerciseProgressStatus } from '../api/ApiClient';
+import type { ExerciseProgressStatus, ExerciseProgressResult } from '../api/ApiClient';
 import type { GameExercise } from '../game/exerciseData';
 import { GameCompletionFeedback } from './GameCompletionFeedback';
 import { GameLevelNavigation, type GameLevelNavigationState } from './GameLevelNavigation';
 import { GameProgressIndicators } from './GameProgressIndicators';
-
+import { availableLevels, isLevelUnlocked } from '../game/GameProgress';
 /** Adds exercise controls to the shared instrument stage without creating another camera surface. */
 export class GamePage {
   private exercise: GameExercise | null = null;
@@ -25,6 +25,9 @@ export class GamePage {
   private restartHandler: (() => void) | null = null;
   private progressRetryHandler: (() => void) | null = null;
   private progressStatus: ExerciseProgressStatus | null = null;
+  private readonly exerciseList: HTMLElement;
+  private readonly levelInfoButton: HTMLButtonElement;
+  private readonly levelInfoDialog: HTMLDialogElement;
 
   constructor(root: HTMLElement) {
     this.stageArea = find(root, '.stage-area');
@@ -36,7 +39,53 @@ export class GamePage {
     this.controls.hidden = true;
     this.controls.setAttribute('aria-label', 'Exercise controls');
     const stage = find(root, '.stage');
-    stage.append(this.controls);
+    // stage.append(this.controls);
+    const mobileLayout = window.matchMedia('(max-width: 720px)');
+
+    const placeGameControls = () => {
+      if (mobileLayout.matches) {
+        stage.before(this.controls);
+      } else {
+        stage.append(this.controls);
+      }
+    };
+
+    placeGameControls();
+    mobileLayout.addEventListener('change', placeGameControls);
+    this.exerciseList = document.createElement('section');
+    this.exerciseList.className = 'game-exercise-list';
+    this.exerciseList.hidden = true;
+    this.exerciseList.setAttribute('aria-label', 'Exercise overview');
+    /**
+     * create info level button and dialog for show levels
+     */
+    this.levelInfoButton = document.createElement('button');
+    this.levelInfoButton.type = 'button';
+    this.levelInfoButton.className = 'game-level-info-button';
+    this.levelInfoButton.textContent = 'Level info';
+    this.levelInfoButton.hidden = true;
+    this.levelInfoButton.setAttribute('aria-haspopup', 'dialog');
+
+    this.levelInfoDialog = document.createElement('dialog');
+    this.levelInfoDialog.className = 'game-level-info-dialog';
+    this.levelInfoDialog.setAttribute('aria-label', 'Exercise levels');
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.textContent = '×';
+    closeButton.setAttribute('aria-label', 'Close level info');
+    closeButton.className = 'game-level-info-close';
+
+    this.levelInfoDialog.append(closeButton, this.exerciseList);
+
+    this.stageArea.before(this.levelInfoDialog);
+    this.levelInfoButton.addEventListener('click', () => {
+      this.levelInfoDialog.showModal();
+    });
+    closeButton.addEventListener('click', () => {
+      this.levelInfoDialog.close();
+    });
+
     this.controls.addEventListener('click', (event) => this.handleControlsClick(event));
     this.levelNavigation = new GameLevelNavigation(stage);
     this.completionFeedback = new GameCompletionFeedback(stage);
@@ -83,6 +132,53 @@ export class GamePage {
 
   setLevelNavigation(state: GameLevelNavigationState | null): void {
     this.levelNavigation.setState(state);
+  }
+
+  setExerciseList(
+    exercises: readonly GameExercise[],
+    results: readonly ExerciseProgressResult[],
+    selectedId: string | null,
+  ): void {
+    this.exerciseList.replaceChildren();
+    this.exerciseList.hidden = !this.visible || exercises.length === 0;
+    const resultsById = new Map(results.map((result) => [result.exerciseId, result]));
+
+    for (const level of availableLevels(exercises)) {
+      const heading = document.createElement('h2');
+      heading.textContent = `Level ${level}`;
+
+      const list = document.createElement('ul');
+      const unlocked = isLevelUnlocked(level, exercises, results);
+
+      for (const exercise of exercises.filter((entry) => entry.level === level)) {
+        const id = String(exercise.id);
+        const result = resultsById.get(id);
+        const completed = result?.status === 'completed';
+        const bestAttempts = result?.bestAttempts;
+        const stars = completed && typeof bestAttempts === 'number' ? 4 - bestAttempts : 0;
+
+        const item = document.createElement('li');
+        const access = unlocked ? 'Unlocked' : 'Locked';
+        const completion = completed ? 'Completed' : 'Not completed';
+        const title = document.createElement('strong');
+        title.textContent = exercise.title;
+
+        const details = document.createElement('span');
+        details.className = 'game-exercise-details';
+        details.textContent = `${access} · ${completion} · ${stars}/3 stars`;
+
+        item.append(title, details);
+
+        if (id === selectedId) item.setAttribute('aria-current', 'true');
+
+        list.append(item);
+      }
+
+      const levelCard = document.createElement('section');
+      levelCard.className = 'game-exercise-level';
+      levelCard.append(heading, list);
+      this.exerciseList.append(levelCard);
+    }
   }
 
   setExercise(exercise: GameExercise | null): void {
@@ -168,6 +264,12 @@ export class GamePage {
 
   setVisible(visible: boolean): void {
     this.visible = visible;
+    this.levelInfoButton.hidden = !visible;
+
+    if (!visible && this.levelInfoDialog.open) {
+      this.levelInfoDialog.close();
+    }
+    this.exerciseList.hidden = !visible || this.exerciseList.childElementCount === 0;
     if (!visible) this.clearCompletionFeedback();
     this.stageArea.classList.toggle('game-mode', visible);
     this.updateEmptyState();
@@ -278,11 +380,13 @@ export class GamePage {
         </div>
         <div class="game-title">
           <p class="exercise-title"></p>
-          <h1>Listen, remember, repeat</h1>
+          <p>Listen, remember, repeat</p>
           <p class="exercise-scale"></p>
         </div>
-        <ol class="game-progress" aria-label="Notes to reproduce"></ol>
-      </div>
+        <div class="game-heading-progress">
+         <ol class="game-progress" aria-label="Notes to reproduce"></ol>
+        </div>  
+    </div>
       <div class="game-action">
         <p class="game-instructions">
           Listen to the notes, then play them back in the same order.
@@ -300,6 +404,7 @@ export class GamePage {
           <span class="game-play-label">Play melody</span>
         </button>
       </div>`;
+    find(this.controls, '.game-heading-progress').prepend(this.levelInfoButton);
     find(this.controls, '.level-number').textContent = String(exercise.level).padStart(2, '0');
     find(this.controls, '.exercise-title').textContent = exercise.title;
     find(this.controls, '.exercise-scale').textContent = `${scale.root} ${scale.type.name}`;
