@@ -42,16 +42,16 @@ export class GamePage {
     // stage.append(this.controls);
     const mobileLayout = window.matchMedia('(max-width: 720px)');
 
-const placeGameControls = () => {
-  if (mobileLayout.matches) {
-    stage.before(this.controls);
-  } else {
-    stage.append(this.controls);
-  }
-};
+    const placeGameControls = () => {
+      if (mobileLayout.matches) {
+        stage.before(this.controls);
+      } else {
+        stage.append(this.controls);
+      }
+    };
 
-placeGameControls();
-mobileLayout.addEventListener('change', placeGameControls);
+    placeGameControls();
+    mobileLayout.addEventListener('change', placeGameControls);
     this.exerciseList = document.createElement('section');
     this.exerciseList.className = 'game-exercise-list';
     this.exerciseList.hidden = true;
