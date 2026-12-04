@@ -2,6 +2,8 @@
 
 A musical instrument that runs in the browser and is played with your hand instead of a keyboard. The webcam image is analysed in real time with MediaPipe: **where your index finger points chooses the note**, and **how open your hand is sets the volume**. A small game, *Listen and Repeat*, helps beginners learn short melodies. An account is optional and only saves your settings and progress.
 
+**Try it:** https://les-project-group-5.vercel.app (you need a webcam)
+
 **LES - TEAM E** · FEUP - 2026/27
 
 - Daniel Tavares da Silva Marques - up202306365@up.pt
