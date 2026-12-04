@@ -1,10 +1,10 @@
 import { Scale } from '@instrument/domain';
 import type { ExerciseProgressStatus, ExerciseProgressResult } from '../api/ApiClient';
-import type { GameExercise } from '../exerciseData';
+import type { GameExercise } from '../game/exerciseData';
 import { GameCompletionFeedback } from './GameCompletionFeedback';
 import { GameLevelNavigation, type GameLevelNavigationState } from './GameLevelNavigation';
 import { GameProgressIndicators } from './GameProgressIndicators';
-import { availableLevels, isLevelUnlocked } from '../GameProgress';
+import { availableLevels, isLevelUnlocked } from '../game/GameProgress';
 /** Adds exercise controls to the shared instrument stage without creating another camera surface. */
 export class GamePage {
   private exercise: GameExercise | null = null;

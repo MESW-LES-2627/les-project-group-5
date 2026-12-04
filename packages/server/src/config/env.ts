@@ -6,6 +6,10 @@ export interface Config {
   appBaseUrl: string;
   /** Whether to encrypt the database connection. Supabase requires it; the local Docker database has no SSL. */
   databaseSsl: boolean;
+  /** Number of consecutive failed attempts before login is blocked (LOGIN_ATTEMPT_LIMIT, default 5). */
+  loginAttemptLimit: number;
+  /** How long login is blocked, in minutes (LOGIN_ATTEMPT_BLOCK_MINUTES, default 15). */
+  loginAttemptBlockMinutes: number;
   /**
    * How to send emails over SMTP, or undefined when EMAIL_USER or EMAIL_PASS is not set.
    * Then emails are only written to the log, so the server still runs locally without the password.
@@ -36,12 +40,21 @@ export interface SmtpConfig {
 export function readConfig(defaultAppBaseUrl?: string): Config {
   const appBaseUrl = process.env.APP_BASE_URL || defaultAppBaseUrl;
   if (!appBaseUrl) throw new Error('Missing APP_BASE_URL: the address of the web app, used for the links in emails.');
+  const smtp = readSmtpConfig();
+  // Without SMTP, emails are written to the log, with their one-time links. That's fine on a developer's machine,
+  // but a deployed app (on https) must never put tokens in its logs (US-E2-02), so it doesn't start at all.
+  if (appBaseUrl.startsWith('https://') && !smtp) {
+    throw new Error('Email is not configured: set EMAIL_USER and EMAIL_PASS. A deployed app must not write emails to the log.');
+  }
   return {
     databaseUrl: requireEnv('DATABASE_URL'),
     appBaseUrl: appBaseUrl.replace(/\/+$/, ''),
     // On unless turned off on purpose, so a missing variable can never send the password unencrypted to Supabase.
     databaseSsl: process.env.DATABASE_SSL !== 'false',
-    smtp: readSmtpConfig(),
+    // US-E2-01: 5 failed attempts block login for 15 minutes, unless the environment says otherwise.
+    loginAttemptLimit: positiveIntegerEnv('LOGIN_ATTEMPT_LIMIT', 5),
+    loginAttemptBlockMinutes: positiveIntegerEnv('LOGIN_ATTEMPT_BLOCK_MINUTES', 15),
+    smtp,
   };
 }
 
@@ -73,6 +86,22 @@ function requireEnv(name: string): string {
     throw new Error(
       `Missing ${name}. Copy it from the Supabase dashboard (Connect button) into packages/server/.env.`,
     );
+  }
+  return value;
+}
+
+/**
+ * A whole number of at least 1, or `defaultValue` when the variable is not set,
+ * so the server still starts with no extra setup. A wrong value (like "abc" or "0") stops it at start-up.
+ * Exported only so env.test.ts can check it.
+ */
+export function positiveIntegerEnv(name: string, defaultValue: number): number {
+  const rawValue = process.env[name];
+  if (!rawValue) return defaultValue;
+
+  const value = Number(rawValue);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer.`);
   }
   return value;
 }

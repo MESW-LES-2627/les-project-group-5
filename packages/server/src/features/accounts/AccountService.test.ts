@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AccountEmails } from './AccountEmails';
 import { AccountService, RESEND_MIN_DURATION_MS, PASSWORD_RESET_MIN_DURATION_MS } from './AccountService';
 import { SessionService } from './SessionService';
 import { hashToken } from './SecretToken';
-import { FakePasswordHasher, InMemoryAccountRepository, RecordingEmailSender, InMemorySessionRepository } from './testDoubles';
+import { FakePasswordHasher, InMemoryAccountRepository, RecordingEmailSender, InMemorySessionRepository, TEST_LOGIN_ATTEMPT_POLICY } from './testDoubles';
 
 const NOW = new Date('2026-11-11T10:00:00Z');
 const PASSWORD = 'a long enough password';
+const IP = '192.0.2.1';
 
 function setUp() {
   const accounts = new InMemoryAccountRepository();
@@ -74,6 +75,17 @@ describe('AccountService.signUp', () => {
       expect(warning.text).toContain('https://app.example/#/login');
       expect(warning.text).toContain('https://app.example/#/forgot-password');
       expect(warning.text).not.toContain('confirm-email');
+    });
+
+    it('still hashes the password, so the answer takes as long as for a new email (US-E2-02)', async () => {
+      const { service } = setUp();
+      await service.signUp('ana@mail.com', PASSWORD);
+      const hash = vi.spyOn(FakePasswordHasher.prototype, 'hash');
+
+      await service.signUp('ana@mail.com', 'another long password');
+
+      expect(hash).toHaveBeenCalledWith('another long password');
+      hash.mockRestore();
     });
   });
 
@@ -302,7 +314,12 @@ describe('AccountService.requestPasswordReset', () => {
         waits.push(ms);
       },
     );
-    const sessions = new SessionService(sessionRepository, new FakePasswordHasher(), () => clock.now);
+    const sessions = new SessionService(
+      sessionRepository,
+      new FakePasswordHasher(),
+      TEST_LOGIN_ATTEMPT_POLICY,
+      () => clock.now,
+    );
     await service.signUp('ana@mail.com', PASSWORD);
     await service.signUp('bia@mail.com', PASSWORD);
     await service.confirmEmail(tokenIn(emailSender.sent[1].text));
@@ -392,8 +409,8 @@ describe('AccountService.requestPasswordReset', () => {
     expect([...accounts.confirmationTokens.values()].some((stored) => stored.userId === ana.id)).toBe(false);
     expect([...sessionRepository.sessions.values()].map((session) => session.userId)).toEqual([bia.id]);
     expect(accounts.loginAttempts).toEqual([{ email: bia.email, ipAddress: '192.0.2.3', attemptedAt: NOW }]);
-    expect((await sessions.logIn(ana.email, 'a completely new password')).outcome).toBe('logged-in');
-    expect((await sessions.logIn(ana.email, PASSWORD)).outcome).toBe('invalid');
+    expect((await sessions.logIn(ana.email, 'a completely new password', IP)).outcome).toBe('logged-in');
+    expect((await sessions.logIn(ana.email, PASSWORD, IP)).outcome).toBe('invalid');
   });
 
   it('rejects expired, malformed, and already-used reset links', async () => {

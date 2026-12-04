@@ -41,7 +41,12 @@ export type ConfirmEmailAnswer = 'confirmed' | 'expired' | 'invalid' | 'failed';
  * The answer to a login (US-E1-04). "invalid" is the same for a wrong password and an unknown email.
  * "failed" means the server could not be reached or had a problem.
  */
-export type LogInAnswer = { kind: 'logged-in'; email: string } | { kind: 'invalid' } | { kind: 'not-confirmed' } | { kind: 'failed' };
+export type LogInAnswer =
+  | { kind: 'logged-in'; email: string }
+  | { kind: 'invalid' }
+  | { kind: 'blocked' }
+  | { kind: 'not-confirmed' }
+  | { kind: 'failed' };
 
 /**
  * The answer to asking for a new confirmation email (US-E1-03). "sent" is the same whether or not an email
@@ -188,6 +193,7 @@ export class ApiClient {
       });
       if (response.status === 401) return { kind: 'invalid' };
       if (response.status === 403) return { kind: 'not-confirmed' };
+      if (response.status === 429) return { kind: 'blocked' };
       if (response.ok) {
         const email = await emailIn(response);
         if (email) return { kind: 'logged-in', email };
