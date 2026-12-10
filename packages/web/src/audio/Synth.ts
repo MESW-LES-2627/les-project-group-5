@@ -1,3 +1,5 @@
+import type { SoundPreset } from '@instrument/domain';
+
 /**
  * Describes the basic actions needed to play one note at a time.
  * SoundOutput uses this interface without needing to know how audio is created.
@@ -15,6 +17,11 @@ export interface Synth {
    * Replace any note that is already playing.
    */
   noteOn(frequencyHz: number): void;
+
+  /**
+   * Choose the sound (US-E7-01). The next note uses it; a note already playing keeps its sound.
+   */
+  setPreset(preset: SoundPreset): void;
 
   /** Fade out and stop the note that is currently playing. */
   noteOff(): void;
