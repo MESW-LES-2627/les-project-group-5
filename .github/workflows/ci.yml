@@ -21,6 +21,23 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # An empty Postgres for the integration tests (*.integration.test.ts), started before the steps.
+    # Same image as compose.yaml. The database name must end in "_test" (see testDatabase.ts).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: instrument_test
+        ports:
+          - 5432:5432
+        # Wait until Postgres accepts connections, so the tests don't start too early.
+        options: >-
+          --health-cmd "pg_isready -U postgres -d instrument_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -38,8 +55,11 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      # With TEST_DATABASE_URL set, the integration tests run on the service above instead of being skipped.
       - name: Test
         run: npm test
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/instrument_test
 
   # Static security scan: public rule packs for this stack plus our own rules in .semgrep/rules.yml.
   # Any finding fails the job. On a pull request it also writes (and keeps updating) one comment
