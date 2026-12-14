@@ -244,6 +244,16 @@ describe.skipIf(!TEST_DATABASE_URL)('POST /api/accounts', () => {   // skipped w
 });
 ```
 
+To test a **route**, build the app with
+[`buildIntegrationApp(pool)`](../packages/server/src/integrationTestApp.ts): the same wiring as production
+(the same repositories and services as `createDependencies.ts`), except that emails are kept in `emails.sent` instead of sent.
+The same file has helpers for what most route tests need: `tokenFromLastEmail` (the token in a confirmation or
+reset link), `sessionCookieOf` and `signUpAndLogIn` (a logged-in user, through the real routes). See
+[`SessionController.integration.test.ts`](../packages/server/src/features/accounts/SessionController.integration.test.ts).
+
+To test **something that takes time** (an expired link or session), don't wait: move the date into the past
+with SQL, as in `UPDATE sessions SET expires_at = now() - interval '1 minute'`.
+
 > **Safety:** the tests delete every table, so `createTestPool()` refuses any database whose name doesn't end in
 > `_test`. Never point `TEST_DATABASE_URL` at Supabase or at your `instrument` development database.
 
