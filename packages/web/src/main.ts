@@ -16,6 +16,7 @@ import {
 import { ApiClient } from './api/ApiClient';
 import { SoundOutput } from './audio/SoundOutput';
 import { WebAudioSynth } from './audio/WebAudioSynth';
+import { soundFromAddress } from './audio/soundFromAddress';
 import { Camera, CameraError, type CameraProblem } from './camera/Camera';
 import { InstrumentLoop } from './instrument/InstrumentLoop';
 import { InstrumentPage } from './pages/InstrumentPage';
@@ -123,6 +124,7 @@ const forgotPasswordPage = new ForgotPasswordPage(forgotPasswordRoot);
 const resetPasswordPage = new ResetPasswordPage(resetPasswordRoot);
 const tracker = new MediaPipeHandTracker();
 const synth = new WebAudioSynth();
+synth.setPreset(soundFromAddress(location.search));
 const camera = new Camera();
 const instrument = new Instrument(layout);
 const loop = new InstrumentLoop(

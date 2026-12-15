@@ -7,6 +7,8 @@ export { PITCH_CLASSES } from './music/PitchClass';
 export type { PitchClass } from './music/PitchClass';
 export { Scale } from './music/Scale';
 export { ScaleType } from './music/ScaleType';
+export { SoundPreset } from './music/SoundPreset';
+export type { Waveform } from './music/SoundPreset';
 
 export type { Point } from './geometry/Point';
 export type { Layout } from './layouts/Layout';
