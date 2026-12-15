@@ -195,6 +195,68 @@ describe('Scale', () => {                      // a group of tests about one thi
 
 Run while you work: `npm run test:watch`. Run one file: `npx vitest run packages/domain/src/music/Scale.test.ts`.
 
+### Integration tests (server + real database)
+
+The tests above use fakes, so they can't catch a mistake in the SQL. **Integration tests** run the real route
+(`buildApp` + `app.inject`) with the real `Postgres*` repositories on a real, throwaway Postgres, so the routes,
+the SQL and the migrations are tested together.
+
+- A file is an integration test when its name ends in **`.integration.test.ts`** (for example
+  [`HealthController.integration.test.ts`](../packages/server/src/features/health/HealthController.integration.test.ts)).
+  It sits next to the file it tests, like the others.
+- They need **`TEST_DATABASE_URL`**. Without it they are **skipped**, so `npm test` still works without Docker.
+  On GitHub, CI starts a Postgres and runs them on every pull request.
+
+**Run them on your computer** (needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), open):
+
+```bash
+docker compose up -d instrument-test-db   # an empty Postgres only for tests, at localhost:5434
+
+# macOS / Linux / Git Bash
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5434/instrument_test npm test
+
+# Windows PowerShell
+$env:TEST_DATABASE_URL="postgresql://postgres:postgres@localhost:5434/instrument_test"; npm test
+```
+
+Add `--project integration` (`npx vitest run --project integration`) to run only the integration tests.
+`docker compose stop instrument-test-db` stops the database when you're done.
+
+**What happens when they run:**
+
+1. **Once, before all of them**, [`integrationSetup.ts`](../packages/server/src/shared/database/integrationSetup.ts)
+   deletes every table and runs every migration in `packages/server/migrations/`, in number order. A broken
+   migration fails the run.
+2. Integration test files run **one at a time** (they share one database). The unit tests still run in parallel.
+3. **Before each test**, call `emptyAllTables(pool)` in a `beforeEach`, so every test starts from empty tables
+   and doesn't depend on another test's rows.
+
+The helpers are in [`testDatabase.ts`](../packages/server/src/shared/database/testDatabase.ts). A new integration test file looks like this:
+
+```ts
+describe.skipIf(!TEST_DATABASE_URL)('POST /api/accounts', () => {   // skipped without a database
+  let pool: pg.Pool;
+  beforeAll(() => { pool = createTestPool(); });
+  beforeEach(() => emptyAllTables(pool));                            // clean tables for every test
+  afterAll(() => pool.end());
+
+  it('...', async () => { /* buildApp with the real Postgres* repositories, then app.inject(...) */ });
+});
+```
+
+To test a **route**, build the app with
+[`buildIntegrationApp(pool)`](../packages/server/src/integrationTestApp.ts): the same wiring as production
+(the same repositories and services as `createDependencies.ts`), except that emails are kept in `emails.sent` instead of sent.
+The same file has helpers for what most route tests need: `tokenFromLastEmail` (the token in a confirmation or
+reset link), `sessionCookieOf` and `signUpAndLogIn` (a logged-in user, through the real routes). See
+[`SessionController.integration.test.ts`](../packages/server/src/features/accounts/SessionController.integration.test.ts).
+
+To test **something that takes time** (an expired link or session), don't wait: move the date into the past
+with SQL, as in `UPDATE sessions SET expires_at = now() - interval '1 minute'`.
+
+> **Safety:** the tests delete every table, so `createTestPool()` refuses any database whose name doesn't end in
+> `_test`. Never point `TEST_DATABASE_URL` at Supabase or at your `instrument` development database.
+
 ## 8. How to add a feature
 
 ### Worked example: the 2×4 pad grid (US-E4-01, issue #26)
