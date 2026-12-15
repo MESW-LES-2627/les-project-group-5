@@ -59,8 +59,26 @@ describe.skipIf(!TEST_DATABASE_URL)('PostgresSettingsRepository', () => {
       expect(await settings.find(userId)).toEqual({ ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1 });
     });
 
+    it.each([
+      'dorian',
+      'phrygian',
+      'lydian',
+      'mixolydian',
+      'locrian',
+      'harmonic-minor',
+      'melodic-minor',
+      'major-pentatonic',
+      'minor-pentatonic',
+      'blues',
+    ])('stores and reads back the %s scale type', async (scale) => {
+      const chosen = { ...CHOSEN, scale };
+      await settings.save(userId, chosen, savedAt);
+
+      expect(await settings.find(userId)).toEqual(chosen);
+    });
+
     it('is refused by the database for a value the migrations do not allow', async () => {
-      // The service checks values first; this proves the table's CHECK rules (migration 004) are a second guard.
+      // The service checks values first; this proves the table's CHECK rules are a second guard.
       await expect(settings.save(userId, { ...CHOSEN, layout: 'guitar' as SavedSettings['layout'] }, savedAt))
         .rejects.toThrow(/user_settings_layout_check/);
     });

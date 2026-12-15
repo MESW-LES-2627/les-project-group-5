@@ -73,7 +73,7 @@ export class SettingsStore {
     return this.currentPitch;
   }
 
-  /** Major or natural minor. */
+  /** The scale used by the instrument. */
   get scale(): ScaleType {
     return this.currentScale;
   }

@@ -27,6 +27,14 @@ describe('toSaved and fromSaved', () => {
   it('reads back exactly what was saved, also after going through JSON text', () => {
     expect(fromSaved(JSON.parse(JSON.stringify(toSaved(CHOSEN))))).toEqual(CHOSEN);
   });
+
+  it.each(ScaleType.ALL.slice(2))('round-trips the %s scale type through saved settings', (scale) => {
+    const chosen = { ...CHOSEN, scale };
+    const saved = toSaved(chosen);
+
+    expect(fromSaved(JSON.parse(JSON.stringify(saved)))).toEqual(chosen);
+    expect(checkSaved(saved)).toEqual(chosen);
+  });
 });
 
 describe('fromSaved (forgiving)', () => {
@@ -35,7 +43,13 @@ describe('fromSaved (forgiving)', () => {
   });
 
   it('keeps the valid settings and gives the default to each missing or invalid one', () => {
-    const settings = fromSaved({ hand: 'Left', pitch: 'H', scale: 'blues', layout: 'single-box', cameraPreview: 'no' });
+    const settings = fromSaved({
+      hand: 'Left',
+      pitch: 'H',
+      scale: 'unknown-scale',
+      layout: 'single-box',
+      cameraPreview: 'no',
+    });
     expect(settings).toEqual({ ...DEFAULT_PLAYER_SETTINGS, hand: 'Left' });
   });
 
@@ -61,7 +75,7 @@ describe('checkSaved (strict, for the server)', () => {
     ['a missing setting', { ...toSaved(CHOSEN), hand: undefined }],
     ['an unknown hand', { ...toSaved(CHOSEN), hand: 'Middle' }],
     ['an unknown pitch', { ...toSaved(CHOSEN), pitch: 'H' }],
-    ['an unknown scale', { ...toSaved(CHOSEN), scale: 'blues' }],
+    ['an unknown scale', { ...toSaved(CHOSEN), scale: 'unknown-scale' }],
     ['the scale name instead of its id', { ...toSaved(CHOSEN), scale: 'Natural minor' }],
     ['an unknown layout', { ...toSaved(CHOSEN), layout: 'single-box' }],
     ['a sensitivity above 1', { ...toSaved(CHOSEN), sensitivity: 1.5 }],
