@@ -7,6 +7,7 @@ import type { GamePage } from '../pages/GamePage';
 type LevelProgressView = Pick<
   GamePage,
   | 'onLevelNavigate'
+  | 'onLevelSelect'
   | 'setLevelNavigation'
   | 'showLevelCompleted'
   | 'showLevelLocked'
@@ -24,6 +25,7 @@ export class GameLevelProgression {
     private readonly onExerciseSelected: (exercise: GameExercise | null) => void,
   ) {
     page.onLevelNavigate((direction) => this.navigate(direction));
+    page.onLevelSelect((level) => this.selectLevel(level));
   }
 
   setExercises(exercises: readonly GameExercise[]): void {
@@ -76,14 +78,17 @@ export class GameLevelProgression {
     return exercise;
   }
 
+  /** Opens a level the player picked directly, or the level a replay just finished. */
+  selectLevel(level: number): void {
+    if (!this.levels.includes(level)) return;
+    this.onExerciseSelected(this.showLevel(level));
+  }
+
   private navigate(direction: -1 | 1): void {
     if (this.selectedLevel === null) return;
     const currentIndex = this.levels.indexOf(this.selectedLevel);
     const level = this.levels[currentIndex + direction];
-    if (level === undefined) return;
-
-    const exercise = this.showLevel(level);
-    this.onExerciseSelected(exercise);
+    if (level !== undefined) this.selectLevel(level);
   }
 
   private updateNavigation(): void {

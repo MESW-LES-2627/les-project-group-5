@@ -21,6 +21,7 @@ type ProgressView = Pick<
   | 'onProgressRetry'
   | 'onRepeatLevel'
   | 'onLevelNavigate'
+  | 'onLevelSelect'
   | 'setExercise'
   | 'setExerciseList'
   | 'setLevelNavigation'
@@ -371,9 +372,16 @@ export class GameProgressController {
   }
 
   private async advanceAfterCompletion(): Promise<void> {
+    const replayedLevel = this.levelReplay.currentLevel;
     const nextReplay = this.levelReplay.next();
     if (nextReplay) {
       await this.prepareReplayExercise(nextReplay);
+      return;
+    }
+    // Stay on the level that was just replayed, so "Repeat level" repeats that level
+    // instead of jumping to the last level.
+    if (replayedLevel !== null) {
+      this.levelProgression.selectLevel(replayedLevel);
       return;
     }
     this.showNextExercise();

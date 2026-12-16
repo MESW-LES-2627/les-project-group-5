@@ -35,6 +35,7 @@ class TestProgressView {
   private restartHandler: (() => void) | null = null;
   private repeatLevelHandler: ((level: number) => void) | null = null;
   private levelNavigateHandler: ((direction: -1 | 1) => void) | null = null;
+  private levelSelectHandler: ((level: number) => void) | null = null;
 
   onRestart(handler: () => void): void {
     this.restartHandler = handler;
@@ -52,8 +53,16 @@ class TestProgressView {
     this.levelNavigateHandler = handler;
   }
 
+  onLevelSelect(handler: (level: number) => void): void {
+    this.levelSelectHandler = handler;
+  }
+
   restart(): void {
     this.restartHandler?.();
+  }
+
+  selectLevel(level: number): void {
+    this.levelSelectHandler?.(level);
   }
 
   repeatLevel(level: number): void {
@@ -377,7 +386,8 @@ describe('GameProgressController', () => {
       attemptsInRound: 2,
       bestAttempts: 1,
     });
-    expect(page.exercise?.id).toBe(3);
+    expect(page.exercise).toBeNull();
+    expect(page.completedLevel).toBe(1);
   });
 
   it('limits a completed-level replay to three attempts without revoking completion', async () => {
@@ -445,5 +455,47 @@ describe('GameProgressController', () => {
     expect(page.completedLevel).toBe(2);
     page.repeatLevel(2);
     expect(page.exercise?.id).toBe(2);
+  });
+
+  it('lets the player pick an earlier level and stays on it after replaying it', async () => {
+    vi.useFakeTimers();
+    const { api, results } = fakeApi();
+    for (const id of ['1', '2']) {
+      results.set(id, { exerciseId: id, status: 'completed', attempts: 1, attemptsInRound: 1, bestAttempts: 1 });
+    }
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1), exercise(2, 2)]);
+    await controller.loadProgress();
+    expect(page.completedLevel).toBe(2);
+
+    page.selectLevel(1);
+    expect(page.completedLevel).toBe(1);
+    expect(page.levelNavigation?.level).toBe(1);
+
+    page.repeatLevel(1);
+    await Promise.resolve();
+    expect(page.exercise?.id).toBe(1);
+    page.completedLevel = null;
+    await controller.acceptNote('C');
+    await controller.acceptNote('D');
+    controller.noteStopped();
+    await vi.advanceTimersByTimeAsync(2500);
+
+    // The replayed level is shown again, so "Repeat level" repeats Level 1, not the last level.
+    expect(page.exercise).toBeNull();
+    expect(page.completedLevel).toBe(1);
+    expect(page.levelNavigation?.level).toBe(1);
+  });
+
+  it('ignores a level that does not exist', async () => {
+    const { api } = fakeApi();
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1), exercise(2, 2)]);
+    await controller.loadProgress();
+
+    page.selectLevel(9);
+    expect(page.exercise?.id).toBe(1);
   });
 });

@@ -24,6 +24,7 @@ export class GamePage {
   private exerciseChangeHandler: (() => void) | null = null;
   private restartHandler: (() => void) | null = null;
   private progressRetryHandler: (() => void) | null = null;
+  private levelSelectHandler: ((level: number) => void) | null = null;
   private progressStatus: ExerciseProgressStatus | null = null;
   private readonly exerciseList: HTMLElement;
   private readonly levelInfoButton: HTMLButtonElement;
@@ -85,9 +86,12 @@ export class GamePage {
     closeButton.addEventListener('click', () => {
       this.levelInfoDialog.close();
     });
+    this.exerciseList.addEventListener('click', (event) => this.handleLevelSelectClick(event));
 
     this.controls.addEventListener('click', (event) => this.handleControlsClick(event));
     this.levelNavigation = new GameLevelNavigation(stage);
+    // The completed-level notice hides the exercise controls, so it opens the level list itself.
+    this.levelNavigation.onChooseLevel(() => this.levelInfoDialog.showModal());
     this.completionFeedback = new GameCompletionFeedback(stage);
     this.showLoading();
   }
@@ -130,6 +134,8 @@ export class GamePage {
 
   onLevelNavigate(handler: (direction: -1 | 1) => void): void { this.levelNavigation.onNavigate(handler); }
 
+  onLevelSelect(handler: (level: number) => void): void { this.levelSelectHandler = handler; }
+
   setLevelNavigation(state: GameLevelNavigationState | null): void {
     this.levelNavigation.setState(state);
   }
@@ -144,11 +150,9 @@ export class GamePage {
     const resultsById = new Map(results.map((result) => [result.exerciseId, result]));
 
     for (const level of availableLevels(exercises)) {
-      const heading = document.createElement('h2');
-      heading.textContent = `Level ${level}`;
-
       const list = document.createElement('ul');
       const unlocked = isLevelUnlocked(level, exercises, results);
+      const header = this.createLevelHeader(level, unlocked);
 
       for (const exercise of exercises.filter((entry) => entry.level === level)) {
         const id = String(exercise.id);
@@ -176,7 +180,7 @@ export class GamePage {
 
       const levelCard = document.createElement('section');
       levelCard.className = 'game-exercise-level';
-      levelCard.append(heading, list);
+      levelCard.append(header, list);
       this.exerciseList.append(levelCard);
     }
   }
@@ -216,7 +220,7 @@ export class GamePage {
     this.playbackState = 'ready';
     this.controls.replaceChildren();
     this.progressIndicators = null;
-    this.levelNavigation.setDisabled(false);
+    this.updateActionState();
     renderNotice();
     this.updateEmptyState();
     this.exerciseChangeHandler?.();
@@ -411,6 +415,40 @@ export class GamePage {
     this.progressIndicators = new GameProgressIndicators(find(this.controls, '.game-progress'), exercise.sequence);
   }
 
+  /** Level title, plus a button to play the level when it is unlocked. */
+  private createLevelHeader(level: number, unlocked: boolean): HTMLElement {
+    const heading = document.createElement('h2');
+    heading.textContent = `Level ${level}`;
+    const header = document.createElement('div');
+    header.className = 'game-exercise-level-header';
+    header.append(heading);
+    if (unlocked) header.append(this.createLevelSelectButton(level));
+    return header;
+  }
+
+  private createLevelSelectButton(level: number): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'game-level-select';
+    button.dataset.level = String(level);
+    button.textContent = `Play level ${level}`;
+    button.disabled = this.isLevelChangeBlocked();
+    return button;
+  }
+
+  private handleLevelSelectClick(event: MouseEvent): void {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('.game-level-select');
+    if (!button || button.disabled || this.isLevelChangeBlocked()) return;
+    this.levelInfoDialog.close();
+    this.levelSelectHandler?.(Number(button.dataset.level));
+  }
+
+  /** Changing level while a result is saving or the melody is playing would lose that result. */
+  private isLevelChangeBlocked(): boolean {
+    return this.progressSaving || this.playbackState === 'playing' || this.playbackState === 'finishing';
+  }
+
   private handleControlsClick(event: MouseEvent): void {
     if (!(event.target instanceof Element)) return;
     const target = event.target;
@@ -461,9 +499,11 @@ export class GamePage {
         || this.progressStatus === 'failed';
     }
     if (restartButton) restartButton.disabled = this.progressSaving;
-    this.levelNavigation.setDisabled(
-      this.progressSaving || this.playbackState === 'playing' || this.playbackState === 'finishing',
-    );
+    const levelChangeBlocked = this.isLevelChangeBlocked();
+    this.levelNavigation.setDisabled(levelChangeBlocked);
+    for (const button of this.exerciseList.querySelectorAll<HTMLButtonElement>('.game-level-select')) {
+      button.disabled = levelChangeBlocked;
+    }
   }
 }
 

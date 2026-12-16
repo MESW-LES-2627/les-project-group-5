@@ -10,6 +10,13 @@ export interface GameLevelNavigationState {
   nextLevelLocked: boolean;
 }
 
+/** A button shown under a level notice, such as "Repeat level". */
+interface NoticeAction {
+  label: string;
+  className: string;
+  onClick: () => void;
+}
+
 /** Renders level arrows and the locked/completed level notices on the instrument stage. */
 export class GameLevelNavigation {
   private readonly navigation: HTMLElement;
@@ -19,6 +26,7 @@ export class GameLevelNavigation {
   private state: GameLevelNavigationState | null = null;
   private navigateHandler: ((direction: -1 | 1) => void) | null = null;
   private repeatHandler: ((level: number) => void) | null = null;
+  private chooseLevelHandler: (() => void) | null = null;
 
   constructor(stage: HTMLElement) {
     this.navigation = document.createElement('nav');
@@ -40,6 +48,11 @@ export class GameLevelNavigation {
 
   onRepeat(handler: (level: number) => void): void {
     this.repeatHandler = handler;
+  }
+
+  /** Runs when the player asks to pick another level from the completed-level notice. */
+  onChooseLevel(handler: () => void): void {
+    this.chooseLevelHandler = handler;
   }
 
   setVisible(visible: boolean): void {
@@ -106,7 +119,10 @@ export class GameLevelNavigation {
       'All exercises in this level are complete.',
       exercises,
       'Completed',
-      () => this.repeatHandler?.(level),
+      [
+        { label: 'Repeat level', className: 'game-repeat-level', onClick: () => this.repeatHandler?.(level) },
+        { label: 'Choose level', className: 'game-choose-level', onClick: () => this.chooseLevelHandler?.() },
+      ],
     );
   }
 
@@ -139,7 +155,7 @@ export class GameLevelNavigation {
     message: string,
     exercises: readonly GameExercise[],
     status: string,
-    onRepeat?: () => void,
+    actions: readonly NoticeAction[] = [],
   ): void {
     this.notice.replaceChildren();
     this.notice.setAttribute('role', 'status');
@@ -159,13 +175,18 @@ export class GameLevelNavigation {
       list.append(item);
     }
     this.notice.append(title, copy, list);
-    if (onRepeat) {
-      const repeat = document.createElement('button');
-      repeat.type = 'button';
-      repeat.className = 'game-retry game-repeat-level';
-      repeat.textContent = 'Repeat level';
-      repeat.addEventListener('click', onRepeat);
-      this.notice.append(repeat);
+    if (actions.length > 0) {
+      const buttons = document.createElement('div');
+      buttons.className = 'game-level-actions';
+      for (const action of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `game-retry ${action.className}`;
+        button.textContent = action.label;
+        button.addEventListener('click', action.onClick);
+        buttons.append(button);
+      }
+      this.notice.append(buttons);
     }
     this.updateVisibility();
   }
