@@ -321,6 +321,7 @@ describe('ApiClient exercise progress', () => {
 describe('ApiClient.loadSettings', () => {
   const saved = {
     version: 1,
+    playWith: 'head',
     hand: 'Left',
     cameraPreview: false,
     pitch: 'F#',
@@ -334,6 +335,7 @@ describe('ApiClient.loadSettings', () => {
     expect(await api.loadSettings()).toEqual({
       kind: 'found',
       settings: {
+        playWith: 'head',
         hand: 'Left',
         cameraPreview: false,
         pitch: 'F#',
@@ -380,6 +382,7 @@ describe('ApiClient.saveSettings', () => {
     expect(request?.init?.method).toBe('PUT');
     expect(JSON.parse(String(request?.init?.body))).toEqual({
       version: 1,
+      playWith: 'hand',
       hand: 'Right',
       cameraPreview: true,
       pitch: 'D',

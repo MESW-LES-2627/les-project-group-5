@@ -9,6 +9,7 @@ import { PostgresSettingsRepository } from './PostgresSettingsRepository';
 
 const CHOSEN: SavedSettings = {
   version: 1,
+  playWith: 'head',
   hand: 'Left',
   cameraPreview: false,
   pitch: 'D',
@@ -81,6 +82,24 @@ describe.skipIf(!TEST_DATABASE_URL)('PostgresSettingsRepository', () => {
       // The service checks values first; this proves the table's CHECK rules are a second guard.
       await expect(settings.save(userId, { ...CHOSEN, layout: 'guitar' as SavedSettings['layout'] }, savedAt))
         .rejects.toThrow(/user_settings_layout_check/);
+    });
+
+    it('is refused by the database for a play mode that migration 006 does not allow', async () => {
+      await expect(settings.save(userId, { ...CHOSEN, playWith: 'foot' as SavedSettings['playWith'] }, savedAt))
+        .rejects.toThrow(/user_settings_play_with_check/);
+    });
+  });
+
+  describe('settings saved before head mode (migration 006)', () => {
+    it('play with the hand', async () => {
+      // A row written the way the code wrote it before 006, without play_with: the column's default fills it in.
+      await pool.query(
+        `INSERT INTO user_settings (user_id, dominant_hand, camera_preview, scale_root, scale_type, layout, sensitivity)
+         VALUES ($1, 'Left', false, 'D', 'natural-minor', 'piano', 0.3)`,
+        [userId],
+      );
+
+      expect(await settings.find(userId)).toEqual({ ...CHOSEN, playWith: 'hand' });
     });
   });
 });

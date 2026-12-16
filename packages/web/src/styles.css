@@ -695,6 +695,11 @@ svg {
   padding: 34px;
 }
 
+/* A hidden option (for example Dominant hand while playing with the head) takes no space. */
+.settings-panel section[hidden] {
+  display: none;
+}
+
 .settings-panel section + section {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }

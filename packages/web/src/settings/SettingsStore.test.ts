@@ -22,6 +22,23 @@ const storageWith = (saved: unknown): MemoryStorage => {
 };
 
 describe('SettingsStore', () => {
+  it('starts playing with the hand', () => {
+    expect(new SettingsStore(new MemoryStorage()).playWith).toBe('hand');
+  });
+
+  it('updates the play mode and notifies subscribers, only when it changes', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const listener = vi.fn();
+    const unsubscribe = store.subscribePlayWith(listener);
+    store.setPlayWith('head');
+    store.setPlayWith('head');
+    unsubscribe();
+    store.setPlayWith('hand');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith('head');
+    expect(store.playWith).toBe('hand');
+  });
+
   it('starts with the right hand', () => {
     expect(new SettingsStore(new MemoryStorage()).hand).toBe('Right');
   });
@@ -180,6 +197,7 @@ describe('SettingsStore', () => {
 describe('SettingsStore.reset', () => {
   it('goes back to the defaults and tells the listeners', () => {
     const store = new SettingsStore(new MemoryStorage());
+    store.setPlayWith('head');
     store.setHand('Left');
     store.setCameraPreview(false);
     store.setPitch('D');
@@ -191,6 +209,7 @@ describe('SettingsStore.reset', () => {
 
     store.reset();
 
+    expect(store.playWith).toBe('hand');
     expect(store.hand).toBe('Right');
     expect(store.cameraPreview).toBe(true);
     expect(store.pitch).toBe('C');
@@ -205,6 +224,7 @@ describe('SettingsStore saving and restoring', () => {
   it('saves the settings when one changes', () => {
     const storage = new MemoryStorage();
     const store = new SettingsStore(storage);
+    store.setPlayWith('head');
     store.setHand('Left');
     store.setPitch('D');
     store.setScale(ScaleType.NATURAL_MINOR);
@@ -214,6 +234,7 @@ describe('SettingsStore saving and restoring', () => {
 
     expect(JSON.parse(storage.value as string)).toEqual({
       version: 1,
+      playWith: 'head',
       hand: 'Left',
       cameraPreview: false,
       pitch: 'D',
@@ -226,6 +247,7 @@ describe('SettingsStore saving and restoring', () => {
   it('restores the saved settings', () => {
     const store = new SettingsStore(
       storageWith({
+        playWith: 'head',
         hand: 'Left',
         cameraPreview: false,
         pitch: 'D',
@@ -235,6 +257,7 @@ describe('SettingsStore saving and restoring', () => {
       }),
     );
 
+    expect(store.playWith).toBe('head');
     expect(store.hand).toBe('Left');
     expect(store.cameraPreview).toBe(false);
     expect(store.pitch).toBe('D');
@@ -287,6 +310,12 @@ describe('SettingsStore saving and restoring', () => {
     );
   });
 
+  it('plays with the hand when the saved cookie is from before head mode', () => {
+    const store = new SettingsStore(storageWith({ version: 1, hand: 'Left', pitch: 'D' }));
+    expect(store.playWith).toBe('hand');
+    expect(store.hand).toBe('Left');
+  });
+
   it('ignores an invalid hand and an invalid camera preview', () => {
     const store = new SettingsStore(
       storageWith({ hand: 'Middle', cameraPreview: 'yes' }),
@@ -315,6 +344,7 @@ describe('SettingsStore saving and restoring', () => {
 
 describe('SettingsStore.apply', () => {
   const saved: PlayerSettings = {
+    playWith: 'head',
     hand: 'Left',
     cameraPreview: false,
     pitch: 'F#',

@@ -6,11 +6,13 @@ import {
   type LayoutKind,
   type PitchClass,
   type PlayerSettings,
+  type PlayMode,
   type ScaleType,
 } from '@instrument/domain';
 import type { SettingsStorage } from './SettingsStorage';
 import { CookieSettingsStorage } from './CookieSettingsStorage';
 
+const DEFAULT_PLAY_WITH = DEFAULT_PLAYER_SETTINGS.playWith;
 const DEFAULT_HAND = DEFAULT_PLAYER_SETTINGS.hand;
 const DEFAULT_CAMERA_PREVIEW = DEFAULT_PLAYER_SETTINGS.cameraPreview;
 const DEFAULT_PITCH = DEFAULT_PLAYER_SETTINGS.pitch;
@@ -36,12 +38,14 @@ const parseSaved = (raw: string | null): unknown => {
 
 /** Holds the player's settings. Pages report changes to it; the loop and the instrument page listen to it. */
 export class SettingsStore {
+  private currentPlayWith: PlayMode = DEFAULT_PLAY_WITH;
   private current: Handedness = DEFAULT_HAND;
   private currentCameraPreview = DEFAULT_CAMERA_PREVIEW;
   private currentPitch: PitchClass = DEFAULT_PITCH;
   private currentScale: ScaleType = DEFAULT_SCALE;
   private currentLayout: LayoutKind = DEFAULT_LAYOUT;
   private currentSensitivity = DEFAULT_SENSITIVITY;
+  private readonly playWithListeners = new Set<(mode: PlayMode) => void>();
   private readonly listeners = new Set<HandListener>();
   private readonly cameraPreviewListeners = new Set<CameraPreviewListener>();
   private readonly pitchListeners = new Set<(pitch: PitchClass) => void>();
@@ -57,6 +61,11 @@ export class SettingsStore {
     private readonly storage: SettingsStorage = new CookieSettingsStorage(),
   ) {
     this.restore();
+  }
+
+  /** What plays the instrument: the hand, or the head and mouth. */
+  get playWith(): PlayMode {
+    return this.currentPlayWith;
   }
 
   /** The hand that plays the instrument. */
@@ -85,6 +94,13 @@ export class SettingsStore {
 
   get sensitivity(): number {
     return this.currentSensitivity;
+  }
+
+  setPlayWith(mode: PlayMode): void {
+    if (mode === this.currentPlayWith) return;
+    this.currentPlayWith = mode;
+    this.persist();
+    for (const listener of [...this.playWithListeners]) listener(mode);
   }
 
   /** Changes the hand and tells every listener. Does nothing if the hand is the same. */
@@ -137,6 +153,7 @@ export class SettingsStore {
    * It reuses the setters, so the pages and the instrument update exactly as after a change by the player.
    */
   reset(): void {
+    this.setPlayWith(DEFAULT_PLAY_WITH);
     this.setHand(DEFAULT_HAND);
     this.setCameraPreview(DEFAULT_CAMERA_PREVIEW);
     this.setPitch(DEFAULT_PITCH);
@@ -150,6 +167,7 @@ export class SettingsStore {
    * It reuses the setters, so the pages and the instrument update exactly as after a change by the player.
    */
   apply(settings: PlayerSettings): void {
+    this.setPlayWith(settings.playWith);
     this.setHand(settings.hand);
     this.setCameraPreview(settings.cameraPreview);
     this.setPitch(settings.pitch);
@@ -162,6 +180,12 @@ export class SettingsStore {
   subscribeChanges(listener: () => void): () => void {
     this.changeListeners.add(listener);
     return () => this.changeListeners.delete(listener);
+  }
+
+  /** Returns a function that removes the listener. */
+  subscribePlayWith(listener: (mode: PlayMode) => void): () => void {
+    this.playWithListeners.add(listener);
+    return () => this.playWithListeners.delete(listener);
   }
 
   /** Returns a function that removes the listener. */
@@ -203,6 +227,7 @@ export class SettingsStore {
   /** All the settings at once, for saving them (cookie, account). */
   get settings(): PlayerSettings {
     return {
+      playWith: this.currentPlayWith,
       hand: this.current,
       cameraPreview: this.currentCameraPreview,
       pitch: this.currentPitch,
@@ -215,6 +240,7 @@ export class SettingsStore {
   private restore(): void {
     // Forgiving: a missing or broken cookie, or one with old or invalid values, gives the defaults for those settings.
     const saved = fromSaved(parseSaved(this.storage.load()));
+    this.currentPlayWith = saved.playWith;
     this.current = saved.hand;
     this.currentCameraPreview = saved.cameraPreview;
     this.currentPitch = saved.pitch;

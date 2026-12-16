@@ -9,6 +9,7 @@ import { TEST_DATABASE_URL, createTestPool, emptyAllTables } from '../../shared/
 /** Settings as the browser sends them. 0.3 on purpose: a "real" column used to give back 0.30000001192092896 (migration 004). */
 const CHOSEN = {
   version: 1,
+  playWith: 'head',
   hand: 'Left',
   cameraPreview: false,
   pitch: 'D',
