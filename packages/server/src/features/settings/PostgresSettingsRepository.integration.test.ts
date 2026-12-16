@@ -15,6 +15,7 @@ const CHOSEN: SavedSettings = {
   scale: 'natural-minor',
   layout: 'piano',
   sensitivity: 0.3,
+  sound: 'guitar',
 };
 const savedAt = new Date('2026-12-01T12:00:00Z');
 
@@ -54,15 +55,20 @@ describe.skipIf(!TEST_DATABASE_URL)('PostgresSettingsRepository', () => {
 
     it('replaces the previous settings of the same account', async () => {
       await settings.save(userId, CHOSEN, savedAt);
-      await settings.save(userId, { ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1 }, savedAt);
+      await settings.save(userId, { ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1, sound: 'flute' }, savedAt);
 
-      expect(await settings.find(userId)).toEqual({ ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1 });
+      expect(await settings.find(userId)).toEqual({ ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1, sound: 'flute' });
     });
 
     it('is refused by the database for a value the migrations do not allow', async () => {
       // The service checks values first; this proves the table's CHECK rules (migration 004) are a second guard.
       await expect(settings.save(userId, { ...CHOSEN, layout: 'guitar' as SavedSettings['layout'] }, savedAt))
         .rejects.toThrow(/user_settings_layout_check/);
+    });
+
+    it('is refused by the database for an unknown sound id', async () => {
+      await expect(settings.save(userId, { ...CHOSEN, sound: 'banjo' }, savedAt))
+        .rejects.toThrow(/user_settings_sound_check/);
     });
   });
 });

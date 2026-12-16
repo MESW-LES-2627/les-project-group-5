@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ScaleType } from '../music/ScaleType';
 import { checkSaved, DEFAULT_PLAYER_SETTINGS, fromSaved, type PlayerSettings, toSaved } from './PlayerSettings';
+import { SoundPreset } from '../music/SoundPreset';
 
 const CHOSEN: PlayerSettings = {
   hand: 'Left',
@@ -9,6 +10,7 @@ const CHOSEN: PlayerSettings = {
   scale: ScaleType.NATURAL_MINOR,
   layout: 'piano',
   sensitivity: 0.8,
+  sound: SoundPreset.GUITAR,
 };
 
 describe('toSaved and fromSaved', () => {
@@ -21,6 +23,7 @@ describe('toSaved and fromSaved', () => {
       scale: 'natural-minor',
       layout: 'piano',
       sensitivity: 0.8,
+      sound: 'guitar',
     });
   });
 
@@ -37,6 +40,11 @@ describe('fromSaved (forgiving)', () => {
   it('keeps the valid settings and gives the default to each missing or invalid one', () => {
     const settings = fromSaved({ hand: 'Left', pitch: 'H', scale: 'blues', layout: 'single-box', cameraPreview: 'no' });
     expect(settings).toEqual({ ...DEFAULT_PLAYER_SETTINGS, hand: 'Left' });
+  });
+
+  it('uses Soft when the saved sound is missing or invalid', () => {
+    expect(fromSaved({}).sound).toBe(SoundPreset.SOFT);
+    expect(fromSaved({ sound: 'banjo' }).sound).toBe(SoundPreset.SOFT);
   });
 
   it('clamps a sensitivity outside 0..1 and ignores one that is not a number', () => {
@@ -66,6 +74,7 @@ describe('checkSaved (strict, for the server)', () => {
     ['an unknown layout', { ...toSaved(CHOSEN), layout: 'single-box' }],
     ['a sensitivity above 1', { ...toSaved(CHOSEN), sensitivity: 1.5 }],
     ['a camera preview that is not true or false', { ...toSaved(CHOSEN), cameraPreview: 'yes' }],
+    ['an unknown sound', { ...toSaved(CHOSEN), sound: 'banjo' }],
     ['something that is not an object', 'settings'],
   ])('rejects %s', (_case, value) => {
     expect(checkSaved(value)).toBeNull();

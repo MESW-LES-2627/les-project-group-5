@@ -3,6 +3,7 @@ import type { Handedness } from '../hand/TrackedHand';
 import type { LayoutKind } from '../layouts/Layout';
 import { PITCH_CLASSES, type PitchClass } from '../music/PitchClass';
 import { ScaleType } from '../music/ScaleType';
+import { SoundPreset } from '../music/SoundPreset';
 
 /**
  * Everything the player can choose on the Settings page (US-E4-01 to US-E4-05).
@@ -18,6 +19,7 @@ export interface PlayerSettings {
   layout: LayoutKind;
   /** From Low (0) to High (1). */
   sensitivity: number;
+  sound: SoundPreset;
 }
 
 /** The settings of a new player, and what a missing or broken saved setting falls back to. */
@@ -28,6 +30,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   scale: ScaleType.MAJOR,
   layout: 'pad-grid',
   sensitivity: DEFAULT_SENSITIVITY,
+  sound: SoundPreset.SOFT,
 };
 
 /**
@@ -46,6 +49,7 @@ export interface SavedSettings {
   scale: string;
   layout: LayoutKind;
   sensitivity: number;
+  sound: string;
 }
 
 /** Every layout the player can choose. The Record makes TypeScript fail if a new LayoutKind is missing here. */
@@ -58,6 +62,8 @@ const isLayout = (value: unknown): value is LayoutKind =>
   typeof value === 'string' && Object.keys(LAYOUT_KINDS).includes(value);
 const isSensitivity = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+const isSound = (value: unknown): value is string =>
+  typeof value === 'string' && SoundPreset.fromId(value) !== undefined;
 
 /** The settings in their saved form. */
 export function toSaved(settings: PlayerSettings): SavedSettings {
@@ -69,6 +75,7 @@ export function toSaved(settings: PlayerSettings): SavedSettings {
     scale: settings.scale.id,
     layout: settings.layout,
     sensitivity: settings.sensitivity,
+    sound: settings.sound.id,
   };
 }
 
@@ -91,6 +98,9 @@ export function fromSaved(value: unknown): PlayerSettings {
       typeof saved.sensitivity === 'number' && Number.isFinite(saved.sensitivity)
         ? Math.min(1, Math.max(0, saved.sensitivity))
         : defaults.sensitivity,
+
+    sound: SoundPreset.fromId(saved.sound) ?? defaults.sound,
+
   };
 }
 
@@ -109,6 +119,7 @@ export function checkSaved(value: unknown): PlayerSettings | null {
     && isPitch(saved.pitch)
     && scale !== undefined
     && isLayout(saved.layout)
-    && isSensitivity(saved.sensitivity);
+    && isSensitivity(saved.sensitivity)
+    && isSound(saved.sound);
   return valid ? fromSaved(saved) : null;
 }

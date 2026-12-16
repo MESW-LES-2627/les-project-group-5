@@ -1,4 +1,4 @@
-import { PITCH_CLASSES, ScaleType, type Handedness, type PitchClass, type LayoutKind } from '@instrument/domain';
+import { PITCH_CLASSES, ScaleType, SoundPreset, type Handedness, type PitchClass, type LayoutKind } from '@instrument/domain';
 import { appHeader } from './appHeader';
 
 const SCALE_OPTIONS: readonly { type: ScaleType; label: string }[] = [
@@ -21,6 +21,7 @@ export class SettingsPage {
   private readonly cameraPreviewInput: HTMLInputElement;
   private readonly serverStatus: HTMLElement;
   private readonly sensitivitySelector: HTMLInputElement;
+  private readonly soundSelector: HTMLSelectElement;
   private readonly saveProblem: HTMLElement;
 
   constructor(root: HTMLElement) {
@@ -29,6 +30,7 @@ export class SettingsPage {
     const pitchOptions = PITCH_CLASSES.map((p) => `<option value="${p}">${p}</option>`).join('');
     const scaleOptions = SCALE_OPTIONS.map((o, i) => `<option value="${i}">${o.label}</option>`).join('');
     const layoutOptions = LAYOUT_OPTIONS.map((o) => `<option value="${o.kind}">${o.label}</option>`).join('');
+    const soundOptions = SoundPreset.ALL.map((sound) => `<option value="${sound.id}">${sound.name}</option>`).join('');
     // The hand choice uses real radio buttons styled as the template's two-button switch,
     // so the keyboard and screen readers keep working without extra code.
     root.innerHTML = `
@@ -79,6 +81,15 @@ export class SettingsPage {
             </section>
             <section>
               <div class="section-title">
+                <h2>Sound</h2>
+                <p>Choose the sound used by the instrument and game.</p>
+              </div>
+              <div class="scale-controls">
+                <label>Sound <select class="sound-select">${soundOptions}</select></label>
+              </div>
+            </section>
+            <section>
+              <div class="section-title">
                 <h2>Sensitivity</h2>
                 <p>How far your hand has to move to cover all the pads.</p>
               </div>
@@ -109,6 +120,7 @@ export class SettingsPage {
     this.layoutSelector = find(root, '.layout-select');
     this.serverStatus = find(root, '.server-status');
     this.sensitivitySelector = find(root, '.sensitivity-slider');
+    this.soundSelector = find(root, '.sound-select');
     this.saveProblem = find(root, '.settings-save-problem');
   }
 
@@ -169,6 +181,14 @@ export class SettingsPage {
     this.sensitivitySelector.addEventListener('input', () => handler(Number(this.sensitivitySelector.value) / 100));
   }
 
+  /** Reports a sound choice made by the user. */
+  onSoundChange(handler: (sound: SoundPreset) => void): void {
+    this.soundSelector.addEventListener('change', () => {
+      const sound = SoundPreset.fromId(this.soundSelector.value);
+      if (sound) handler(sound);
+    });
+  }
+
   /** Shows which hand is selected. */
   setHand(hand: Handedness): void {
     const input = this.handSelector.querySelector<HTMLInputElement>(`input[value="${hand}"]`);
@@ -199,6 +219,11 @@ export class SettingsPage {
   /** Shows the sensitivity. Setting `value` doesn't fire `input`. */
   setSensitivity(sensitivity: number): void {
     this.sensitivitySelector.value = String(Math.round(sensitivity * 100));
+  }
+
+  /** Shows which sound is selected. */
+  setSound(sound: SoundPreset): void {
+    this.soundSelector.value = sound.id;
   }
 }
 

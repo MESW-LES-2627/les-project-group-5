@@ -1,4 +1,4 @@
-import { ScaleType, toSaved } from '@instrument/domain';
+import { ScaleType, SoundPreset, toSaved } from '@instrument/domain';
 import cookie from '@fastify/cookie';
 import Fastify from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -30,6 +30,7 @@ const CHOSEN = toSaved({
   scale: ScaleType.MAJOR,
   layout: 'piano',
   sensitivity: 0.25,
+  sound: SoundPreset.PIANO,
 });
 
 function getSettings(token?: string) {
@@ -79,6 +80,12 @@ describe('GET and PUT /api/settings', () => {
 
   it('answers 400 to invalid settings', async () => {
     const response = await putSettings({ ...CHOSEN, scale: 'blues' }, 'ana-token');
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: 'invalid-settings' });
+  });
+
+  it('rejects an unknown sound id', async () => {
+    const response = await putSettings({ ...CHOSEN, sound: 'banjo' }, 'ana-token');
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: 'invalid-settings' });
   });

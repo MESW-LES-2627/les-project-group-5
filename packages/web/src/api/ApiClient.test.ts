@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLAYER_SETTINGS, ScaleType } from '@instrument/domain';
+import { DEFAULT_PLAYER_SETTINGS, ScaleType, SoundPreset } from '@instrument/domain';
 import { ApiClient } from './ApiClient';
 
 /** A fake fetch that always gives the same answer, so no server is needed. */
@@ -340,6 +340,7 @@ describe('ApiClient.loadSettings', () => {
         scale: ScaleType.NATURAL_MINOR,
         layout: 'piano',
         sensitivity: 0.3,
+        sound: SoundPreset.SOFT,
       },
     });
   });
@@ -386,6 +387,7 @@ describe('ApiClient.saveSettings', () => {
       scale: 'major',
       layout: 'pad-grid',
       sensitivity: 0.5,
+      sound: 'soft',
     });
   });
 

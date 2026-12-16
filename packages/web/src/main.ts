@@ -16,7 +16,6 @@ import {
 import { ApiClient } from './api/ApiClient';
 import { SoundOutput } from './audio/SoundOutput';
 import { WebAudioSynth } from './audio/WebAudioSynth';
-import { soundFromAddress } from './audio/soundFromAddress';
 import { Camera, CameraError, type CameraProblem } from './camera/Camera';
 import { InstrumentLoop } from './instrument/InstrumentLoop';
 import { InstrumentPage } from './pages/InstrumentPage';
@@ -27,6 +26,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { GamePage } from './pages/GamePage';
 import { loadExerciseConfigurations } from './game/exerciseData';
 import { GamePlaybackController } from './game/GamePlaybackController';
+import { MelodyPlayback } from './game/MelodyPlayback';
 import { GameProgressController } from './game/GameProgressController';
 import { SignUpPage } from './pages/SignUpPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
@@ -124,7 +124,8 @@ const forgotPasswordPage = new ForgotPasswordPage(forgotPasswordRoot);
 const resetPasswordPage = new ResetPasswordPage(resetPasswordRoot);
 const tracker = new MediaPipeHandTracker();
 const synth = new WebAudioSynth();
-synth.setPreset(soundFromAddress(location.search));
+synth.setPreset(settings.sound);
+const soundPreview = new MelodyPlayback(synth);
 const camera = new Camera();
 const instrument = new Instrument(layout);
 const loop = new InstrumentLoop(
@@ -167,7 +168,9 @@ const syncGameMode = () => {
 };
 syncGameMode();
 
-const handleRouteChange = () => {
+const handleRouteChange = (event?: HashChangeEvent) => {
+  const previousRoute = event ? new URL(event.oldURL).hash.split('?')[0] : '';
+  if (previousRoute === '#/settings' && routePath() !== '#/settings') soundPreview.cancel();
   const instrumentVisible = onInstrument();
   const gameVisible = routePath() === '#/game' && loggedInEmail !== null;
   if (!gameVisible) gameProgress.noteStopped();
@@ -243,6 +246,24 @@ settingsPage.setPitch(settings.pitch);
 settingsPage.setScale(settings.scale);
 settingsPage.onPitchChange((pitch) => settings.setPitch(pitch));
 settingsPage.onScaleChange((scale) => settings.setScale(scale));
+
+settingsPage.setSound(settings.sound);
+settingsPage.onSoundChange((sound) => {
+  // Keep the preview in the browser's user-initiated change handler so audio can start.
+  soundPreview.cancel();
+  settings.setSound(sound);
+  void soundPreview.play(
+    new Scale(settings.pitch, settings.scale),
+    [1, 3, 5, 8],
+    () => {},
+    () => {},
+    (error: unknown) => console.error('Could not play the sound preview.', error),
+  );
+});
+settings.subscribeSound((sound) => {
+  synth.setPreset(sound);
+  settingsPage.setSound(sound);
+});
 
 const applySensitivity = (sensitivity: number) => {
   // The pointer follows the finger exactly (range 0 to 1), so the note plays where you see the finger.
