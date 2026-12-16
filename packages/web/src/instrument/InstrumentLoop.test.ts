@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CALIBRATION_PROFILE, HandFeatureExtractor, Instrument, type InstrumentFrame, type Layout } from '@instrument/domain';
-import { makeHand } from '@instrument/domain/testing';
+import {
+  DEFAULT_CALIBRATION_PROFILE,
+  HandFeatureExtractor,
+  HeadFeatureExtractor,
+  Instrument,
+  type InstrumentFrame,
+  type Layout,
+} from '@instrument/domain';
+import { makeFace, makeHand } from '@instrument/domain/testing';
+import { FakeFaceTracker } from '../tracking/FakeFaceTracker';
 import { FakeHandTracker } from '../tracking/FakeHandTracker';
+import { HeadInput } from './HeadInput';
 import { InstrumentLoop } from './InstrumentLoop';
 
 /** A fake layout: left half of the play area is degree 1, right half is degree 2. */
@@ -149,5 +158,75 @@ describe('InstrumentLoop', () => {
     video.currentTime = 2;
     loop.tick(1033);
     expect(frames[1].pointer).toEqual(frames[0].pointer);
+  });
+});
+
+describe('InstrumentLoop in head mode', () => {
+  /** The hand setup with a head input plugged in, and a helper that shows one face per camera frame. */
+  function setupHead() {
+    const hand = setup();
+    const faces = new FakeFaceTracker();
+    hand.loop.setHeadInput(new HeadInput(faces, new HeadFeatureExtractor()));
+    let time = 0;
+    const show = (face: ReturnType<typeof makeFace> | null) => {
+      faces.setFace(face);
+      time += 1;
+      hand.video.currentTime = time;
+      hand.loop.tick(time * 33);
+    };
+    return { ...hand, show };
+  }
+
+  it('moves the pointer to the side the head turns', () => {
+    const { frames, show } = setupHead();
+    show(makeFace({ yaw: -15, jawOpen: 0.5 }));
+    expect(frames[0]).toMatchObject({ handDetected: true, degree: 1, sounding: true });
+    expect(frames[0].pointer!.x).toBeLessThan(0.5);
+
+    const other = setupHead();
+    other.show(makeFace({ yaw: 15, jawOpen: 0.5 }));
+    expect(other.frames[0]).toMatchObject({ degree: 2 });
+  });
+
+  it('moves the pointer up when the head tilts up', () => {
+    const { frames, show } = setupHead();
+    show(makeFace({ pitch: 10 }));
+    expect(frames[0].pointer!.y).toBeLessThan(0.5);
+  });
+
+  it('is silent with the mouth closed and plays louder the wider it opens', () => {
+    const { frames, show } = setupHead();
+    show(makeFace({ yaw: -15, jawOpen: 0.02 }));
+    show(makeFace({ yaw: -15, jawOpen: 0.2 }));
+    show(makeFace({ yaw: -15, jawOpen: 0.4 }));
+    expect(frames[0]).toMatchObject({ sounding: false, volume: 0 });
+    expect(frames[1]).toMatchObject({ sounding: true });
+    expect(frames[2].volume).toBeGreaterThan(frames[1].volume);
+  });
+
+  it('stops the note when the face leaves the camera view', () => {
+    const { frames, show } = setupHead();
+    show(makeFace({ yaw: -15, jawOpen: 0.5 }));
+    show(null);
+    expect(frames[1]).toMatchObject({ handDetected: false, sounding: false, pointer: null });
+    expect(frames[1].change).toEqual({ kind: 'stop' });
+  });
+
+  it('keeps the pointer still when the head only shakes a little', () => {
+    const { frames, show } = setupHead();
+    show(makeFace({ yaw: 5, pitch: 3 }));
+    show(makeFace({ yaw: 5.2, pitch: 2.8 }));
+    expect(frames[1].pointer).toEqual(frames[0].pointer);
+  });
+
+  it('ignores the hand in head mode, and plays with the hand again when head mode is turned off', () => {
+    const { tracker, loop, frames, show } = setupHead();
+    tracker.setHands([makeHand({ handedness: 'Right', indexTip: { x: 0.75, y: 0.5 }, reach: 2 })]);
+    show(null);
+    expect(frames[0]).toMatchObject({ handDetected: false });
+
+    loop.setHeadInput(null);
+    show(null);
+    expect(frames[1]).toMatchObject({ handDetected: true, degree: 1 });
   });
 });

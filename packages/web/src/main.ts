@@ -3,6 +3,7 @@ import {
   DEFAULT_CALIBRATION_PROFILE,
   calibrationForSensitivity,
   HandFeatureExtractor,
+  HeadFeatureExtractor,
   Instrument,
   TwoColumnLayout,
   PadGridLayout,
@@ -19,8 +20,11 @@ import { WebAudioSynth } from './audio/WebAudioSynth';
 import { soundFromAddress } from './audio/soundFromAddress';
 import { Camera, CameraError, type CameraProblem } from './camera/Camera';
 import { InstrumentLoop } from './instrument/InstrumentLoop';
+import { HeadInput } from './instrument/HeadInput';
+import { headModeFromAddress } from './instrument/headModeFromAddress';
 import { InstrumentPage } from './pages/InstrumentPage';
 import { MediaPipeHandTracker } from './tracking/MediaPipeHandTracker';
+import { MediaPipeFaceTracker } from './tracking/MediaPipeFaceTracker';
 import { SettingsStore } from './settings/SettingsStore';
 import { SettingsSync } from './settings/SettingsSync';
 import { SettingsPage } from './pages/SettingsPage';
@@ -123,6 +127,13 @@ const resendConfirmationPage = new ResendConfirmationPage(resendConfirmationRoot
 const forgotPasswordPage = new ForgotPasswordPage(forgotPasswordRoot);
 const resetPasswordPage = new ResetPasswordPage(resetPasswordRoot);
 const tracker = new MediaPipeHandTracker();
+// Head mode (US-E7-02) is turned on with ?play=head until Settings offers it (US-E7-03).
+// Only the model that is used is loaded: each one is a few MB.
+const headMode = headModeFromAddress(location.search);
+const faceTracker = new MediaPipeFaceTracker();
+const activeTracker = headMode ? faceTracker : tracker;
+const trackingName = headMode ? 'Face tracking' : 'Hand tracking';
+const headInput = new HeadInput(faceTracker, new HeadFeatureExtractor());
 const synth = new WebAudioSynth();
 synth.setPreset(soundFromAddress(location.search));
 const camera = new Camera();
@@ -135,6 +146,8 @@ const loop = new InstrumentLoop(
   page.video,
   settings.hand,
 );
+if (headMode) loop.setHeadInput(headInput);
+page.setHeadMode(headMode);
 const sound = new SoundOutput(synth, currentScale);
 loop.subscribe((frame) => {
   // Allow stop frames through even after a result is complete so a held note can be released.
@@ -197,7 +210,7 @@ loop.subscribeError((error) => {
   camera.stop(page.video);
   instrumentStarted = false;
   trackerNeedsReset = true;
-  page.setStatus('Hand tracking stopped. Press Try again to restart.');
+  page.setStatus(`${trackingName} stopped. Press Try again to restart.`);
   page.showStart('Try again');
 });
 
@@ -252,6 +265,7 @@ const applySensitivity = (sensitivity: number) => {
     new CalibrationProfile(new ControlCalibration(0, 1), new ControlCalibration(0, 1), volume),
   );
   loop.setSensitivity(sensitivity);
+  headInput.setSensitivity(sensitivity);
 };
 applySensitivity(settings.sensitivity);
 settings.subscribeSensitivity(applySensitivity);
@@ -267,9 +281,9 @@ settings.subscribeScale((scale) => settingsPage.setScale(scale));
 settings.subscribeLayout((kind) => settingsPage.setLayout(kind));
 settings.subscribeSensitivity((sensitivity) => settingsPage.setSensitivity(sensitivity));
 
-// Start loading the hand model right away, so Start is quicker. Errors are shown when Start is pressed.
-tracker.init().catch((error: unknown) => {
-  console.error('Could not preload the hand tracking model.', error);
+// Start loading the tracking model right away, so Start is quicker. Errors are shown when Start is pressed.
+activeTracker.init().catch((error: unknown) => {
+  console.error(`Could not preload the ${trackingName.toLowerCase()} model.`, error);
 });
 
 // Show whether the server and its database are reachable. The instrument works either way;
@@ -397,21 +411,21 @@ page.onStart(async () => {
   page.setStartEnabled(false);
   try {
     if (trackerNeedsReset) {
-      tracker.resetForRetry();
+      activeTracker.resetForRetry();
       trackerNeedsReset = false;
     }
     // Audio must be unlocked inside the click, before anything else is awaited.
     await synth.start();
     page.setStatus('Opening the camera…');
     await camera.open(page.video);
-    page.setStatus('Loading hand tracking…');
-    await tracker.init();
+    page.setStatus(`Loading ${trackingName.toLowerCase()}…`);
+    await activeTracker.init();
   } catch (error) {
     camera.stop(page.video);
     page.setStatus(
       error instanceof CameraError
         ? CAMERA_MESSAGES[error.problem]
-        : 'Hand tracking could not be loaded. Check your connection, then press Try again.',
+        : `${trackingName} could not be loaded. Check your connection, then press Try again.`,
     );
     page.showStart('Try again');
     return;

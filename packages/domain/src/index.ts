@@ -27,6 +27,11 @@ export { HandFeatureExtractor } from './hand/HandFeatureExtractor';
 export { HandLandmark, LANDMARK_COUNT } from './hand/HandLandmark';
 export { pickHand } from './hand/pickHand';
 
+export type { TrackedFace } from './head/TrackedFace';
+export type { HeadFeatures } from './head/HeadFeatures';
+export { HeadFeatureExtractor } from './head/HeadFeatureExtractor';
+export { DEFAULT_HEAD_CALIBRATION, HeadCalibration, headCalibrationForSensitivity, headYawRange } from './head/HeadCalibration';
+
 export { CalibrationProfile, DEFAULT_CALIBRATION_PROFILE, DEFAULT_SENSITIVITY, calibrationForSensitivity } from './calibration/CalibrationProfile';
 export { ControlCalibration } from './calibration/ControlCalibration';
 export { PointerSmoother, smoothingFor } from './calibration/PointerSmoother';
