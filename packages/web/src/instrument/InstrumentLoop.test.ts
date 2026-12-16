@@ -162,11 +162,16 @@ describe('InstrumentLoop', () => {
 });
 
 describe('InstrumentLoop in head mode', () => {
-  /** The hand setup with a head input plugged in, and a helper that shows one face per camera frame. */
-  function setupHead() {
+  /**
+   * The hand setup with a head input plugged in, and a helper that shows one face per camera frame.
+   * The player first rests their head at `resting` (straight at the camera unless given), then the face is lost
+   * for one frame, so the pointer smoothing starts fresh. Those two frames are not kept.
+   */
+  function setupHead(resting = makeFace()) {
     const hand = setup();
     const faces = new FakeFaceTracker();
-    hand.loop.setHeadInput(new HeadInput(faces, new HeadFeatureExtractor()));
+    const head = new HeadInput(faces, new HeadFeatureExtractor());
+    hand.loop.setHeadInput(head);
     let time = 0;
     const show = (face: ReturnType<typeof makeFace> | null) => {
       faces.setFace(face);
@@ -174,7 +179,10 @@ describe('InstrumentLoop in head mode', () => {
       hand.video.currentTime = time;
       hand.loop.tick(time * 33);
     };
-    return { ...hand, show };
+    show(resting);
+    show(null);
+    hand.frames.length = 0;
+    return { ...hand, head, show };
   }
 
   it('moves the pointer to the side the head turns', () => {
@@ -217,6 +225,27 @@ describe('InstrumentLoop in head mode', () => {
     show(makeFace({ yaw: 5, pitch: 3 }));
     show(makeFace({ yaw: 5.2, pitch: 2.8 }));
     expect(frames[1].pointer).toEqual(frames[0].pointer);
+  });
+
+  it('measures the head from its resting position, so a tilted camera still centres the pointer', () => {
+    // The camera looks up at the player: their level head is seen 18° down.
+    const { frames, show } = setupHead(makeFace({ pitch: -18 }));
+    show(makeFace({ pitch: -18 }));
+    show(makeFace({ pitch: -18 + 15 }));
+    expect(frames[0].pointer!.y).toBeCloseTo(0.5);
+    expect(frames[1].pointer!.y).toBeLessThan(0.3);
+  });
+
+  it('keeps the resting position when the face is lost for a moment, and takes a new one after recentre', () => {
+    const { head, frames, show } = setupHead();
+    show(null);
+    show(makeFace({ yaw: 15 }));
+    expect(frames[1].pointer!.x).toBeGreaterThan(0.8);
+
+    head.recentre();
+    show(null); // start the smoothing fresh, as when the player presses Start
+    show(makeFace({ yaw: 15 }));
+    expect(frames[3].pointer!.x).toBeCloseTo(0.5);
   });
 
   it('ignores the hand in head mode, and plays with the hand again when head mode is turned off', () => {

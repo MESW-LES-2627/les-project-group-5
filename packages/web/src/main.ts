@@ -158,7 +158,10 @@ loop.subscribe((frame) => {
   if (!gamePage.isPlayingMelody) page.render(frame);
 });
 
-let instrumentStarted = false, trackerNeedsReset = false;
+let instrumentStarted = false;
+// Trackers that failed while running: the next time one is loaded, it is reset first and retries on the CPU.
+// One per tracker, because the player may switch mode before pressing Try again.
+const trackersToReset = new Set<MediaPipeHandTracker | MediaPipeFaceTracker>();
 // False while the model of a newly chosen play mode loads, so the loop never asks a tracker that isn't ready.
 let trackerReady = true;
 const gamePlayback = new GamePlaybackController(
@@ -211,7 +214,7 @@ const stopTracking = (message: string) => {
   sound.stop();
   camera.stop(page.video);
   instrumentStarted = false;
-  trackerNeedsReset = true;
+  trackersToReset.add(activeTracker());
   page.setStatus(message);
   page.showStart('Try again');
 };
@@ -289,9 +292,16 @@ settings.subscribeScale((scale) => settingsPage.setScale(scale));
 settings.subscribeLayout((kind) => settingsPage.setLayout(kind));
 settings.subscribeSensitivity((sensitivity) => settingsPage.setSensitivity(sensitivity));
 
+/** Loads the model of the chosen play mode, after resetting its tracker if it failed before. */
+const initActiveTracker = (): Promise<void> => {
+  const active = activeTracker();
+  if (trackersToReset.delete(active)) active.resetForRetry();
+  return active.init();
+};
+
 // Start loading the tracking model right away, so Start is quicker. Errors are shown when Start is pressed.
 const preloadTracker = () => {
-  activeTracker().init().catch((error: unknown) => {
+  initActiveTracker().catch((error: unknown) => {
     console.error(`Could not preload the ${trackingName().toLowerCase()} model.`, error);
   });
 };
@@ -300,6 +310,7 @@ preloadTracker();
 // Switching between hand and head (US-E7-03). Before Start, only the new model is preloaded.
 // While playing, the loop pauses until the new model is loaded, then goes on with the same camera.
 const applyPlayWith = async (mode: PlayMode) => {
+  if (mode === 'head') headInput.recentre(); // the player is looking at the screen when they switch
   loop.setHeadInput(mode === 'head' ? headInput : null);
   page.setHeadMode(mode === 'head');
   if (!instrumentStarted) {
@@ -311,7 +322,7 @@ const applyPlayWith = async (mode: PlayMode) => {
   instrument.update(null);
   sound.stop();
   try {
-    await activeTracker().init();
+    await initActiveTracker();
   } catch (error) {
     if (settings.playWith !== mode) return; // the player switched again while this one was loading
     console.error('Could not load the tracking model.', error);
@@ -455,16 +466,17 @@ const CAMERA_MESSAGES: Record<CameraProblem, string> = {
 page.onStart(async () => {
   page.setStartEnabled(false);
   try {
-    if (trackerNeedsReset) {
-      activeTracker().resetForRetry();
-      trackerNeedsReset = false;
-    }
     // Audio must be unlocked inside the click, before anything else is awaited.
     await synth.start();
     page.setStatus('Opening the camera…');
     await camera.open(page.video);
-    page.setStatus(`Loading ${trackingName().toLowerCase()}…`);
-    await activeTracker().init();
+    // The player may switch between hand and head while a model loads: wait for the model of the mode chosen now.
+    let loaded;
+    do {
+      loaded = activeTracker();
+      page.setStatus(`Loading ${trackingName().toLowerCase()}…`);
+      await initActiveTracker();
+    } while (loaded !== activeTracker());
   } catch (error) {
     camera.stop(page.video);
     page.setStatus(
@@ -477,6 +489,7 @@ page.onStart(async () => {
   }
   page.hideStart();
   page.setStatus('');
+  headInput.recentre(); // the player is looking at the screen after pressing Start
   instrumentStarted = true;
   if (onInstrument()) loop.start();
 });

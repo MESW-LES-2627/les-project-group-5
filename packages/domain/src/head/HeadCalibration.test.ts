@@ -35,6 +35,22 @@ describe('DEFAULT_HEAD_CALIBRATION', () => {
     expect(calibration.apply(head(45, -40)).pointer).toEqual({ x: 1, y: 1 });
   });
 
+  describe('measured from the player\'s resting head position', () => {
+    // A laptop webcam tilted up: the player looks level at the screen, which the camera sees as 18° down.
+    const resting = { yaw: 4, pitch: -18 };
+
+    it('puts the pointer in the centre at the resting position', () => {
+      expect(calibration.apply(head(4, -18), resting).pointer).toEqual({ x: 0.5, y: 0.5 });
+    });
+
+    it('reaches every edge with the same turn and tilt as from straight ahead', () => {
+      expect(calibration.apply(head(4 - 20, -18), resting).pointer.x).toBeCloseTo(0);
+      expect(calibration.apply(head(4 + 20, -18), resting).pointer.x).toBeCloseTo(1);
+      expect(calibration.apply(head(4, -18 + 15), resting).pointer.y).toBeCloseTo(0);
+      expect(calibration.apply(head(4, -18 - 15), resting).pointer.y).toBeCloseTo(1);
+    });
+  });
+
   describe('volume', () => {
     it('is silent with the mouth closed', () => {
       expect(calibration.apply(head(0, 0, 0)).volume).toBe(0);
