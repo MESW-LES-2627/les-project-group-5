@@ -7,6 +7,7 @@ import {
   type PitchClass,
   type PlayerSettings,
   type ScaleType,
+  type SoundPreset,
 } from '@instrument/domain';
 import type { SettingsStorage } from './SettingsStorage';
 import { CookieSettingsStorage } from './CookieSettingsStorage';
@@ -17,6 +18,7 @@ const DEFAULT_PITCH = DEFAULT_PLAYER_SETTINGS.pitch;
 const DEFAULT_SCALE = DEFAULT_PLAYER_SETTINGS.scale;
 const DEFAULT_LAYOUT = DEFAULT_PLAYER_SETTINGS.layout;
 const DEFAULT_SENSITIVITY = DEFAULT_PLAYER_SETTINGS.sensitivity;
+const DEFAULT_SOUND = DEFAULT_PLAYER_SETTINGS.sound;
 
 type HandListener = (hand: Handedness) => void;
 type CameraPreviewListener = (visible: boolean) => void;
@@ -42,14 +44,14 @@ export class SettingsStore {
   private currentScale: ScaleType = DEFAULT_SCALE;
   private currentLayout: LayoutKind = DEFAULT_LAYOUT;
   private currentSensitivity = DEFAULT_SENSITIVITY;
+  private currentSound: SoundPreset = DEFAULT_SOUND;
   private readonly listeners = new Set<HandListener>();
   private readonly cameraPreviewListeners = new Set<CameraPreviewListener>();
   private readonly pitchListeners = new Set<(pitch: PitchClass) => void>();
   private readonly scaleListeners = new Set<(scale: ScaleType) => void>();
   private readonly layoutListeners = new Set<(layout: LayoutKind) => void>();
-  private readonly sensitivityListeners = new Set<
-    (sensitivity: number) => void
-  >();
+  private readonly sensitivityListeners = new Set<(sensitivity: number) => void>();
+  private readonly soundListeners = new Set<(sound: SoundPreset) => void>();
 
   private readonly changeListeners = new Set<() => void>();
 
@@ -85,6 +87,11 @@ export class SettingsStore {
 
   get sensitivity(): number {
     return this.currentSensitivity;
+  }
+
+  /** The sound of the instrument (US-E7-04). */
+  get sound(): SoundPreset {
+    return this.currentSound;
   }
 
   /** Changes the hand and tells every listener. Does nothing if the hand is the same. */
@@ -132,6 +139,13 @@ export class SettingsStore {
     for (const listener of [...this.sensitivityListeners]) listener(value);
   }
 
+  setSound(sound: SoundPreset): void {
+    if (sound === this.currentSound) return;
+    this.currentSound = sound;
+    this.persist();
+    for (const listener of [...this.soundListeners]) listener(sound);
+  }
+
   /**
    * Goes back to the default settings, telling every listener that changes (used when logging out, US-E1-05).
    * It reuses the setters, so the pages and the instrument update exactly as after a change by the player.
@@ -143,6 +157,7 @@ export class SettingsStore {
     this.setScale(DEFAULT_SCALE);
     this.setLayout(DEFAULT_LAYOUT);
     this.setSensitivity(DEFAULT_SENSITIVITY);
+    this.setSound(DEFAULT_SOUND);
   }
 
   /**
@@ -156,6 +171,7 @@ export class SettingsStore {
     this.setScale(settings.scale);
     this.setLayout(settings.layout);
     this.setSensitivity(settings.sensitivity);
+    this.setSound(settings.sound);
   }
 
   /** Tells the listener after any setting changes, whichever it is. Returns a function that removes the listener. */
@@ -200,6 +216,12 @@ export class SettingsStore {
     return () => this.sensitivityListeners.delete(listener);
   }
 
+  /** Returns a function that removes the listener. */
+  subscribeSound(listener: (sound: SoundPreset) => void): () => void {
+    this.soundListeners.add(listener);
+    return () => this.soundListeners.delete(listener);
+  }
+
   /** All the settings at once, for saving them (cookie, account). */
   get settings(): PlayerSettings {
     return {
@@ -209,6 +231,7 @@ export class SettingsStore {
       scale: this.currentScale,
       layout: this.currentLayout,
       sensitivity: this.currentSensitivity,
+      sound: this.currentSound,
     };
   }
 
@@ -221,6 +244,7 @@ export class SettingsStore {
     this.currentScale = saved.scale;
     this.currentLayout = saved.layout;
     this.currentSensitivity = saved.sensitivity;
+    this.currentSound = saved.sound;
   }
 
   /** Called by every setter after a real change: saves the cookie and tells the change listeners. */

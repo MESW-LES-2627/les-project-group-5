@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ScaleType } from '../music/ScaleType';
+import { SoundPreset } from '../music/SoundPreset';
 import { checkSaved, DEFAULT_PLAYER_SETTINGS, fromSaved, type PlayerSettings, toSaved } from './PlayerSettings';
 
 const CHOSEN: PlayerSettings = {
@@ -9,10 +10,11 @@ const CHOSEN: PlayerSettings = {
   scale: ScaleType.NATURAL_MINOR,
   layout: 'piano',
   sensitivity: 0.8,
+  sound: SoundPreset.GUITAR,
 };
 
 describe('toSaved and fromSaved', () => {
-  it('turns settings into plain JSON, with the scale by its id and a version', () => {
+  it('turns settings into plain JSON, with the scale and the sound by their ids and a version', () => {
     expect(toSaved(CHOSEN)).toEqual({
       version: 1,
       hand: 'Left',
@@ -21,6 +23,7 @@ describe('toSaved and fromSaved', () => {
       scale: 'natural-minor',
       layout: 'piano',
       sensitivity: 0.8,
+      sound: 'guitar',
     });
   });
 
@@ -45,6 +48,13 @@ describe('fromSaved (forgiving)', () => {
     expect(fromSaved({ sensitivity: 'high' }).sensitivity).toBe(DEFAULT_PLAYER_SETTINGS.sensitivity);
   });
 
+  it('gives Soft to settings saved before the Sound option existed, or with an unknown sound', () => {
+    const withoutSound: Record<string, unknown> = { ...toSaved(CHOSEN) };
+    delete withoutSound.sound;
+    expect(fromSaved(withoutSound)).toEqual({ ...CHOSEN, sound: SoundPreset.SOFT });
+    expect(fromSaved({ ...toSaved(CHOSEN), sound: 'banjo' }).sound).toBe(SoundPreset.SOFT);
+  });
+
   it('reads settings saved before the version existed', () => {
     const withoutVersion: Record<string, unknown> = { ...toSaved(CHOSEN) };
     delete withoutVersion.version;
@@ -65,6 +75,9 @@ describe('checkSaved (strict, for the server)', () => {
     ['the scale name instead of its id', { ...toSaved(CHOSEN), scale: 'Natural minor' }],
     ['an unknown layout', { ...toSaved(CHOSEN), layout: 'single-box' }],
     ['a sensitivity above 1', { ...toSaved(CHOSEN), sensitivity: 1.5 }],
+    ['a missing sound', { ...toSaved(CHOSEN), sound: undefined }],
+    ['an unknown sound', { ...toSaved(CHOSEN), sound: 'banjo' }],
+    ['the sound name instead of its id', { ...toSaved(CHOSEN), sound: 'Guitar' }],
     ['a camera preview that is not true or false', { ...toSaved(CHOSEN), cameraPreview: 'yes' }],
     ['something that is not an object', 'settings'],
   ])('rejects %s', (_case, value) => {

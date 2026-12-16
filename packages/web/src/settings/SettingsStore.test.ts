@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from './SettingsStore';
-import { DEFAULT_PLAYER_SETTINGS, ScaleType, type PlayerSettings } from '@instrument/domain';
+import { DEFAULT_PLAYER_SETTINGS, ScaleType, SoundPreset, type PlayerSettings } from '@instrument/domain';
 import type { SettingsStorage } from './SettingsStorage';
 
 class MemoryStorage implements SettingsStorage {
@@ -175,6 +175,36 @@ describe('SettingsStore', () => {
     store.setSensitivity(0.7);
     expect(listener).not.toHaveBeenCalled();
   });
+
+  it('starts with the Soft sound', () => {
+    expect(new SettingsStore(new MemoryStorage()).sound).toBe(SoundPreset.SOFT);
+  });
+
+  it('updates the sound and notifies subscribers', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const listener = vi.fn();
+    store.subscribeSound(listener);
+    store.setSound(SoundPreset.PIANO);
+    expect(store.sound).toBe(SoundPreset.PIANO);
+    expect(listener).toHaveBeenCalledWith(SoundPreset.PIANO);
+  });
+
+  it('does not notify when the sound does not change', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const listener = vi.fn();
+    store.subscribeSound(listener);
+    store.setSound(SoundPreset.SOFT);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('stops notifying the sound listener after unsubscribe', () => {
+    const store = new SettingsStore(new MemoryStorage());
+    const listener = vi.fn();
+    const unsubscribe = store.subscribeSound(listener);
+    unsubscribe();
+    store.setSound(SoundPreset.FLUTE);
+    expect(listener).not.toHaveBeenCalled();
+  });
 });
 
 describe('SettingsStore.reset', () => {
@@ -186,6 +216,7 @@ describe('SettingsStore.reset', () => {
     store.setScale(ScaleType.NATURAL_MINOR);
     store.setLayout('piano');
     store.setSensitivity(0.8);
+    store.setSound(SoundPreset.PIANO);
     const handListener = vi.fn();
     store.subscribe(handListener);
 
@@ -197,6 +228,7 @@ describe('SettingsStore.reset', () => {
     expect(store.scale).toBe(ScaleType.MAJOR);
     expect(store.layout).toBe('pad-grid');
     expect(store.sensitivity).toBe(0.5);
+    expect(store.sound).toBe(SoundPreset.SOFT);
     expect(handListener).toHaveBeenCalledWith('Right');
   });
 });
@@ -211,6 +243,7 @@ describe('SettingsStore saving and restoring', () => {
     store.setLayout('piano');
     store.setCameraPreview(false);
     store.setSensitivity(0.8);
+    store.setSound(SoundPreset.GUITAR);
 
     expect(JSON.parse(storage.value as string)).toEqual({
       version: 1,
@@ -220,6 +253,7 @@ describe('SettingsStore saving and restoring', () => {
       scale: ScaleType.NATURAL_MINOR.id,
       layout: 'piano',
       sensitivity: 0.8,
+      sound: 'guitar',
     });
   });
 
@@ -232,6 +266,7 @@ describe('SettingsStore saving and restoring', () => {
         scale: ScaleType.NATURAL_MINOR.id,
         layout: 'piano',
         sensitivity: 0.8,
+        sound: 'strings',
       }),
     );
 
@@ -241,6 +276,12 @@ describe('SettingsStore saving and restoring', () => {
     expect(store.scale).toBe(ScaleType.NATURAL_MINOR);
     expect(store.layout).toBe('piano');
     expect(store.sensitivity).toBe(0.8);
+    expect(store.sound).toBe(SoundPreset.STRINGS);
+  });
+
+  it('uses Soft when the saved settings have no sound or an unknown one', () => {
+    expect(new SettingsStore(storageWith({ pitch: 'D' })).sound).toBe(SoundPreset.SOFT);
+    expect(new SettingsStore(storageWith({ sound: 'banjo' })).sound).toBe(SoundPreset.SOFT);
   });
 
   it('does not write to the storage while restoring', () => {
@@ -314,6 +355,7 @@ describe('SettingsStore.apply', () => {
     scale: ScaleType.NATURAL_MINOR,
     layout: 'piano',
     sensitivity: 0.3,
+    sound: SoundPreset.FLUTE,
   };
 
   it('applies every setting and tells their listeners', () => {

@@ -15,6 +15,7 @@ const CHOSEN: SavedSettings = {
   scale: 'natural-minor',
   layout: 'piano',
   sensitivity: 0.3,
+  sound: 'strings',
 };
 const savedAt = new Date('2026-12-01T12:00:00Z');
 
@@ -63,6 +64,12 @@ describe.skipIf(!TEST_DATABASE_URL)('PostgresSettingsRepository', () => {
       // The service checks values first; this proves the table's CHECK rules (migration 004) are a second guard.
       await expect(settings.save(userId, { ...CHOSEN, layout: 'guitar' as SavedSettings['layout'] }, savedAt))
         .rejects.toThrow(/user_settings_layout_check/);
+    });
+
+    it('is refused by the database for a sound the migrations do not allow', async () => {
+      // Migration 007 lists the sound ids, as a second guard after the service.
+      await expect(settings.save(userId, { ...CHOSEN, sound: 'banjo' }, savedAt))
+        .rejects.toThrow(/user_settings_sound_check/);
     });
   });
 });

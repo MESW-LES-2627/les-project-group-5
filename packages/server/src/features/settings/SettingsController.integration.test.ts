@@ -15,6 +15,7 @@ const CHOSEN = {
   scale: 'natural-minor',
   layout: 'piano',
   sensitivity: 0.3,
+  sound: 'piano',
 };
 
 describe.skipIf(!TEST_DATABASE_URL)('settings routes with a real database', () => {

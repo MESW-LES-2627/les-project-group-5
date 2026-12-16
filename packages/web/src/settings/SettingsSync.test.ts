@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PLAYER_SETTINGS, ScaleType, type PlayerSettings } from '@instrument/domain';
+import { DEFAULT_PLAYER_SETTINGS, ScaleType, SoundPreset, type PlayerSettings } from '@instrument/domain';
 import type { LoadSettingsAnswer } from '../api/ApiClient';
 import type { SettingsStorage } from './SettingsStorage';
 import { SettingsStore } from './SettingsStore';
@@ -68,6 +68,7 @@ const ACCOUNT_SETTINGS: PlayerSettings = {
   scale: ScaleType.NATURAL_MINOR,
   layout: 'piano',
   sensitivity: 0.3,
+  sound: SoundPreset.STRINGS,
 };
 
 /** Lets pending promises (the fake server's answers) finish. */

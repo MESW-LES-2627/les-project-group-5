@@ -3,9 +3,10 @@ import type { Handedness } from '../hand/TrackedHand';
 import type { LayoutKind } from '../layouts/Layout';
 import { PITCH_CLASSES, type PitchClass } from '../music/PitchClass';
 import { ScaleType } from '../music/ScaleType';
+import { SoundPreset } from '../music/SoundPreset';
 
 /**
- * Everything the player can choose on the Settings page (US-E4-01 to US-E4-05).
+ * Everything the player can choose on the Settings page (US-E4-01 to US-E4-05, US-E7-04).
  * The same type is used in the browser (the store and the cookie) and on the server (the account),
  * so all of them agree on what a setting is and which values are allowed.
  */
@@ -18,6 +19,8 @@ export interface PlayerSettings {
   layout: LayoutKind;
   /** From Low (0) to High (1). */
   sensitivity: number;
+  /** The sound of the instrument (US-E7-04). */
+  sound: SoundPreset;
 }
 
 /** The settings of a new player, and what a missing or broken saved setting falls back to. */
@@ -28,6 +31,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   scale: ScaleType.MAJOR,
   layout: 'pad-grid',
   sensitivity: DEFAULT_SENSITIVITY,
+  sound: SoundPreset.SOFT,
 };
 
 /**
@@ -46,6 +50,8 @@ export interface SavedSettings {
   scale: string;
   layout: LayoutKind;
   sensitivity: number;
+  /** The sound's fixed id (SoundPreset.id), never its display name. */
+  sound: string;
 }
 
 /** Every layout the player can choose. The Record makes TypeScript fail if a new LayoutKind is missing here. */
@@ -69,6 +75,7 @@ export function toSaved(settings: PlayerSettings): SavedSettings {
     scale: settings.scale.id,
     layout: settings.layout,
     sensitivity: settings.sensitivity,
+    sound: settings.sound.id,
   };
 }
 
@@ -86,12 +93,16 @@ export function fromSaved(value: unknown): PlayerSettings {
     pitch: isPitch(saved.pitch) ? saved.pitch : defaults.pitch,
     scale: ScaleType.fromId(saved.scale) ?? defaults.scale,
     layout: isLayout(saved.layout) ? saved.layout : defaults.layout,
-    // A number outside 0..1 is clamped; anything else gets the default.
-    sensitivity:
-      typeof saved.sensitivity === 'number' && Number.isFinite(saved.sensitivity)
-        ? Math.min(1, Math.max(0, saved.sensitivity))
-        : defaults.sensitivity,
+    sensitivity: readSensitivity(saved.sensitivity),
+    // Settings saved before the Sound option existed have no sound, so they keep the default (Soft).
+    sound: SoundPreset.fromId(saved.sound) ?? defaults.sound,
   };
+}
+
+/** A saved sensitivity: a number outside 0..1 is clamped; anything else gets the default. */
+function readSensitivity(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_PLAYER_SETTINGS.sensitivity;
+  return Math.min(1, Math.max(0, value));
 }
 
 /**
@@ -109,6 +120,7 @@ export function checkSaved(value: unknown): PlayerSettings | null {
     && isPitch(saved.pitch)
     && scale !== undefined
     && isLayout(saved.layout)
-    && isSensitivity(saved.sensitivity);
+    && isSensitivity(saved.sensitivity)
+    && SoundPreset.fromId(saved.sound) !== undefined;
   return valid ? fromSaved(saved) : null;
 }

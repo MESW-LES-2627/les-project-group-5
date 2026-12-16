@@ -814,7 +814,8 @@ svg {
   gap: 8px;
 }
 
-.scale-controls select {
+.scale-controls select,
+.sound-example-button {
   padding: 6px 10px;
   border: 1px solid var(--surface);
   border-radius: 8px;

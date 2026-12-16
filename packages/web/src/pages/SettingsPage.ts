@@ -1,4 +1,11 @@
-import { PITCH_CLASSES, ScaleType, type Handedness, type PitchClass, type LayoutKind } from '@instrument/domain';
+import {
+  PITCH_CLASSES,
+  ScaleType,
+  SoundPreset,
+  type Handedness,
+  type PitchClass,
+  type LayoutKind,
+} from '@instrument/domain';
 import { appHeader } from './appHeader';
 
 const SCALE_OPTIONS: readonly { type: ScaleType; label: string }[] = [
@@ -18,6 +25,8 @@ export class SettingsPage {
   private readonly pitchSelector: HTMLSelectElement;
   private readonly scaleSelector: HTMLSelectElement;
   private readonly layoutSelector: HTMLSelectElement;
+  private readonly soundSelector: HTMLSelectElement;
+  private readonly soundExampleButton: HTMLButtonElement;
   private readonly cameraPreviewInput: HTMLInputElement;
   private readonly serverStatus: HTMLElement;
   private readonly sensitivitySelector: HTMLInputElement;
@@ -29,6 +38,8 @@ export class SettingsPage {
     const pitchOptions = PITCH_CLASSES.map((p) => `<option value="${p}">${p}</option>`).join('');
     const scaleOptions = SCALE_OPTIONS.map((o, i) => `<option value="${i}">${o.label}</option>`).join('');
     const layoutOptions = LAYOUT_OPTIONS.map((o) => `<option value="${o.kind}">${o.label}</option>`).join('');
+    // The option values are the sounds' fixed ids, so the list follows SoundPreset.ALL without a second copy here.
+    const soundOptions = SoundPreset.ALL.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
     // The hand choice uses real radio buttons styled as the template's two-button switch,
     // so the keyboard and screen readers keep working without extra code.
     root.innerHTML = `
@@ -79,6 +90,16 @@ export class SettingsPage {
             </section>
             <section>
               <div class="section-title">
+                <h2>Sound</h2>
+                <p>Choose how the instrument sounds. You hear a short example when you pick one.</p>
+              </div>
+              <div class="scale-controls">
+                <label>Sound <select class="sound-select">${soundOptions}</select></label>
+                <button type="button" class="sound-example-button">Play example</button>
+              </div>
+            </section>
+            <section>
+              <div class="section-title">
                 <h2>Sensitivity</h2>
                 <p>How far your hand has to move to cover all the pads.</p>
               </div>
@@ -107,6 +128,8 @@ export class SettingsPage {
     this.scaleSelector = find(root, '.scale-type-select');
     this.cameraPreviewInput = find(root, '.toggle input[type="checkbox"]');
     this.layoutSelector = find(root, '.layout-select');
+    this.soundSelector = find(root, '.sound-select');
+    this.soundExampleButton = find(root, '.sound-example-button');
     this.serverStatus = find(root, '.server-status');
     this.sensitivitySelector = find(root, '.sensitivity-slider');
     this.saveProblem = find(root, '.settings-save-problem');
@@ -164,6 +187,19 @@ export class SettingsPage {
     });
   }
 
+  /** Reports a sound choice made by the user. */
+  onSoundChange(handler: (sound: SoundPreset) => void): void {
+    this.soundSelector.addEventListener('change', () => {
+      const sound = SoundPreset.fromId(this.soundSelector.value);
+      if (sound) handler(sound);
+    });
+  }
+
+  /** Reports that the user wants to hear the chosen sound again. */
+  onSoundExample(handler: () => void): void {
+    this.soundExampleButton.addEventListener('click', handler);
+  }
+
   /** Reports a sensitivity choice made by the user. */
   onSensitivityChange(handler: (sensitivity: number) => void): void {
     this.sensitivitySelector.addEventListener('input', () => handler(Number(this.sensitivitySelector.value) / 100));
@@ -194,6 +230,11 @@ export class SettingsPage {
   /** Shows which layout is selected. */
   setLayout(layout: LayoutKind): void {
     this.layoutSelector.value = layout;
+  }
+
+  /** Shows which sound is selected. */
+  setSound(sound: SoundPreset): void {
+    this.soundSelector.value = sound.id;
   }
 
   /** Shows the sensitivity. Setting `value` doesn't fire `input`. */

@@ -12,11 +12,11 @@ import {
   type LayoutKind,
   CalibrationProfile,
   ControlCalibration,
+  type Degree,
 } from '@instrument/domain';
 import { ApiClient } from './api/ApiClient';
 import { SoundOutput } from './audio/SoundOutput';
 import { WebAudioSynth } from './audio/WebAudioSynth';
-import { soundFromAddress } from './audio/soundFromAddress';
 import { Camera, CameraError, type CameraProblem } from './camera/Camera';
 import { InstrumentLoop } from './instrument/InstrumentLoop';
 import { InstrumentPage } from './pages/InstrumentPage';
@@ -27,6 +27,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { GamePage } from './pages/GamePage';
 import { loadExerciseConfigurations } from './game/exerciseData';
 import { GamePlaybackController } from './game/GamePlaybackController';
+import { MelodyPlayback } from './game/MelodyPlayback';
 import { GameProgressController } from './game/GameProgressController';
 import { SignUpPage } from './pages/SignUpPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
@@ -124,7 +125,7 @@ const forgotPasswordPage = new ForgotPasswordPage(forgotPasswordRoot);
 const resetPasswordPage = new ResetPasswordPage(resetPasswordRoot);
 const tracker = new MediaPipeHandTracker();
 const synth = new WebAudioSynth();
-synth.setPreset(soundFromAddress(location.search));
+synth.setPreset(settings.sound);
 const camera = new Camera();
 const instrument = new Instrument(layout);
 const loop = new InstrumentLoop(
@@ -259,6 +260,30 @@ settings.subscribeSensitivity(applySensitivity);
 settingsPage.setSensitivity(settings.sensitivity);
 settingsPage.onSensitivityChange((sensitivity) => settings.setSensitivity(sensitivity));
 
+// The sound (US-E7-04). The synth uses it from the next note on.
+settings.subscribeSound((sound) => synth.setPreset(sound));
+
+// A short example (do, mi, sol, high do in the chosen scale) lets the player hear a sound before playing with it.
+// It reuses the Game's melody player, so it plays exactly like the instrument would.
+const SOUND_EXAMPLE: readonly Degree[] = [1, 3, 5, 8];
+const soundExample = new MelodyPlayback(synth);
+const playSoundExample = () => {
+  void soundExample.play(currentScale, SOUND_EXAMPLE, () => {}, () => {}, (error) => {
+    console.error('Could not play the sound example.', error);
+  });
+};
+settingsPage.setSound(settings.sound);
+// The store changes first, so the synth already has the new sound when the example starts.
+settingsPage.onSoundChange((sound) => {
+  settings.setSound(sound);
+  playSoundExample();
+});
+settingsPage.onSoundExample(playSoundExample);
+// Leaving Settings stops the example, so it never plays over the instrument.
+addEventListener('hashchange', () => {
+  if (currentScreen() !== settingsRoot) soundExample.cancel();
+});
+
 // Keep the settings page in step when the settings change from elsewhere (for example back to the defaults on log out).
 settings.subscribe((hand) => settingsPage.setHand(hand));
 settings.subscribeCameraPreview((visible) => settingsPage.setCameraPreview(visible));
@@ -266,6 +291,7 @@ settings.subscribePitch((pitch) => settingsPage.setPitch(pitch));
 settings.subscribeScale((scale) => settingsPage.setScale(scale));
 settings.subscribeLayout((kind) => settingsPage.setLayout(kind));
 settings.subscribeSensitivity((sensitivity) => settingsPage.setSensitivity(sensitivity));
+settings.subscribeSound((sound) => settingsPage.setSound(sound));
 
 // Start loading the hand model right away, so Start is quicker. Errors are shown when Start is pressed.
 tracker.init().catch((error: unknown) => {

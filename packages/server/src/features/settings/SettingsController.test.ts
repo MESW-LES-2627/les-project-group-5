@@ -1,4 +1,4 @@
-import { ScaleType, toSaved } from '@instrument/domain';
+import { ScaleType, SoundPreset, toSaved } from '@instrument/domain';
 import cookie from '@fastify/cookie';
 import Fastify from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -30,6 +30,7 @@ const CHOSEN = toSaved({
   scale: ScaleType.MAJOR,
   layout: 'piano',
   sensitivity: 0.25,
+  sound: SoundPreset.FLUTE,
 });
 
 function getSettings(token?: string) {
