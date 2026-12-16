@@ -488,6 +488,28 @@ describe('GameProgressController', () => {
     expect(page.levelNavigation?.level).toBe(1);
   });
 
+  it('rates a replayed exercise by its best result, like Level info', async () => {
+    vi.useFakeTimers();
+    const { api, results } = fakeApi();
+    results.set('1', { exerciseId: '1', status: 'completed', attempts: 1, attemptsInRound: 1, bestAttempts: 1 });
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1)]);
+    await controller.loadProgress();
+
+    page.repeatLevel(1);
+    await Promise.resolve();
+    await controller.acceptNote('D');
+    await controller.acceptNote('D');
+    await controller.acceptNote('C');
+    await controller.acceptNote('D');
+    controller.noteStopped();
+
+    // Finished on the third attempt this round, but the best result is still one attempt.
+    expect(results.get('1')).toMatchObject({ attemptsInRound: 3, bestAttempts: 1 });
+    expect(page.completionFeedback).toBe('Exercise complete! ★★★ (3 out of 3 stars)');
+  });
+
   it('ignores a level that does not exist', async () => {
     const { api } = fakeApi();
     const page = new TestProgressView();

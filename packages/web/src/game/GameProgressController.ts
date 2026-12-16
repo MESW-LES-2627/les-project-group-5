@@ -8,7 +8,7 @@ import type { GameExercise } from './exerciseData';
 import { GameCompletionTransition } from './GameCompletionTransition';
 import { GameLevelReplay } from './GameLevelReplay';
 import { showAttemptSaveFailure, showFailedAttemptMessage } from './GameProgressFeedback';
-import { firstIncompleteExercise, NoteSequenceAttempt } from './GameProgress';
+import { exerciseStars, firstIncompleteExercise, NoteSequenceAttempt } from './GameProgress';
 import { GameLevelProgression } from './GameLevelProgression';
 import type { GamePage } from '../pages/GamePage';
 
@@ -351,7 +351,7 @@ export class GameProgressController {
     if (outcome === 'completed') {
       if (this.pendingCompletion) {
         this.pendingCompletion.saved = true;
-        this.pendingCompletion.stars = 4 - result.attemptsInRound;
+        this.pendingCompletion.stars = exerciseStars(result);
         this.page.showProgressMessage('Exercise complete. Release the last note to continue.');
         this.finishPendingCompletion();
       }

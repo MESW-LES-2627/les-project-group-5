@@ -29,6 +29,18 @@ export class NoteSequenceAttempt {
   }
 }
 
+/** Most stars an exercise can earn: finishing on the first attempt. */
+export const MAX_STARS = 3;
+
+/**
+ * Stars for an exercise, from its best result: 1 attempt = 3 stars, 2 = 2, 3 = 1.
+ * The completion message and "Level info" both use this, so they always agree.
+ */
+export function exerciseStars(result: ExerciseProgressResult | undefined): number {
+  if (result?.status !== 'completed' || result.bestAttempts === null) return 0;
+  return Math.max(0, MAX_STARS + 1 - result.bestAttempts);
+}
+
 /** Orders exercises by level while retaining JSON order for exercises at the same level. */
 export function orderExercises(exercises: readonly GameExercise[]): GameExercise[] {
   return exercises

@@ -4,7 +4,7 @@ import type { GameExercise } from '../game/exerciseData';
 import { GameCompletionFeedback } from './GameCompletionFeedback';
 import { GameLevelNavigation, type GameLevelNavigationState } from './GameLevelNavigation';
 import { GameProgressIndicators } from './GameProgressIndicators';
-import { availableLevels, isLevelUnlocked } from '../game/GameProgress';
+import { availableLevels, exerciseStars, isLevelUnlocked, MAX_STARS } from '../game/GameProgress';
 /** Adds exercise controls to the shared instrument stage without creating another camera surface. */
 export class GamePage {
   private exercise: GameExercise | null = null;
@@ -158,8 +158,7 @@ export class GamePage {
         const id = String(exercise.id);
         const result = resultsById.get(id);
         const completed = result?.status === 'completed';
-        const bestAttempts = result?.bestAttempts;
-        const stars = completed && typeof bestAttempts === 'number' ? 4 - bestAttempts : 0;
+        const stars = exerciseStars(result);
 
         const item = document.createElement('li');
         const access = unlocked ? 'Unlocked' : 'Locked';
@@ -169,7 +168,7 @@ export class GamePage {
 
         const details = document.createElement('span');
         details.className = 'game-exercise-details';
-        details.textContent = `${access} · ${completion} · ${stars}/3 stars`;
+        details.textContent = `${access} · ${completion} · ${stars}/${MAX_STARS} stars`;
 
         item.append(title, details);
 
