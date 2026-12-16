@@ -73,6 +73,7 @@ export class GameLevelProgression {
       this.page.showLevelCompleted(
         level,
         this.exercises.filter((entry) => entry.level === level),
+        results,
       );
     }
     return exercise;

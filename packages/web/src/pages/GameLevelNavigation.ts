@@ -1,4 +1,6 @@
+import type { ExerciseProgressResult } from '../api/ApiClient';
 import type { GameExercise } from '../game/exerciseData';
+import { exerciseStars, formatAttempts, formatStars, MAX_STARS } from '../game/GameProgress';
 
 export interface GameLevelNavigationState {
   level: number;
@@ -8,6 +10,12 @@ export interface GameLevelNavigationState {
   nextLevel: number | null;
   locked: boolean;
   nextLevelLocked: boolean;
+}
+
+/** One exercise row in a level notice. */
+interface NoticeRow {
+  name: string;
+  details: string;
 }
 
 /** A button shown under a level notice, such as "Repeat level". */
@@ -108,17 +116,27 @@ export class GameLevelNavigation {
     this.showNotice(
       `Level ${String(level).padStart(2, '0')} locked`,
       `Complete every exercise in Level ${String(prerequisiteLevel).padStart(2, '0')} to unlock this level.`,
-      exercises,
-      'Locked',
+      exercises.map((exercise) => ({ name: exercise.title, details: `Locked - ${exercise.sequence.length} notes` })),
     );
   }
 
-  showCompleted(level: number, exercises: readonly GameExercise[]): void {
+  /** Shows the level summary: each exercise's best result, plus total attempts and stars. */
+  showCompleted(
+    level: number,
+    exercises: readonly GameExercise[],
+    results: readonly ExerciseProgressResult[],
+  ): void {
+    const resultsById = new Map(results.map((result) => [result.exerciseId, result]));
+    const levelResults = exercises.map((exercise) => resultsById.get(String(exercise.id)));
+    const totalAttempts = levelResults.reduce((total, result) => total + (result?.attempts ?? 0), 0);
+    const stars = levelResults.reduce((total, result) => total + exerciseStars(result), 0);
+    const exerciseCount = `${exercises.length} ${exercises.length === 1 ? 'exercise' : 'exercises'}`;
+    const starCount = `${stars} of ${MAX_STARS * exercises.length} stars`;
+
     this.showNotice(
       `Level ${String(level).padStart(2, '0')} complete`,
-      'All exercises in this level are complete.',
-      exercises,
-      'Completed',
+      `You finished ${exerciseCount} in ${formatAttempts(totalAttempts)} in total and earned ${starCount}.`,
+      exercises.map((exercise, index) => ({ name: exercise.title, details: bestResultText(levelResults[index]) })),
       [
         { label: 'Repeat level', className: 'game-repeat-level', onClick: () => this.repeatHandler?.(level) },
         { label: 'Choose level', className: 'game-choose-level', onClick: () => this.chooseLevelHandler?.() },
@@ -153,8 +171,7 @@ export class GameLevelNavigation {
   private showNotice(
     heading: string,
     message: string,
-    exercises: readonly GameExercise[],
-    status: string,
+    rows: readonly NoticeRow[],
     actions: readonly NoticeAction[] = [],
   ): void {
     this.notice.replaceChildren();
@@ -165,12 +182,12 @@ export class GameLevelNavigation {
     copy.textContent = message;
     const list = document.createElement('ul');
     list.className = 'game-level-exercises';
-    for (const exercise of exercises) {
+    for (const row of rows) {
       const item = document.createElement('li');
       const name = document.createElement('span');
-      name.textContent = exercise.title;
+      name.textContent = row.name;
       const details = document.createElement('span');
-      details.textContent = `${status} - ${exercise.sequence.length} notes`;
+      details.textContent = row.details;
       item.append(name, details);
       list.append(item);
     }
@@ -200,4 +217,10 @@ export class GameLevelNavigation {
     this.navigation.hidden = !this.visible || this.state === null || this.state.total < 2;
     this.notice.hidden = !this.visible || this.notice.childElementCount === 0;
   }
+}
+
+/** "Best: 1 attempt · ★★★" for a completed exercise. */
+function bestResultText(result: ExerciseProgressResult | undefined): string {
+  if (!result || result.bestAttempts === null) return 'Completed';
+  return `Best: ${formatAttempts(result.bestAttempts)} · ${formatStars(exerciseStars(result))}`;
 }

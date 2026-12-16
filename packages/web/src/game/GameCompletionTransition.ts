@@ -1,5 +1,5 @@
 import type { GamePage } from '../pages/GamePage';
-import { MAX_STARS } from './GameProgress';
+import { formatStars, MAX_STARS } from './GameProgress';
 
 const FEEDBACK_DURATION_MS = 2500;
 type CompletionView = Pick<GamePage, 'showCompletionFeedback' | 'clearCompletionFeedback'>;
@@ -15,9 +15,8 @@ export class GameCompletionTransition {
 
   start(stars: number): void {
     this.cancel();
-    const rating = '★'.repeat(stars) + '☆'.repeat(MAX_STARS - stars);
     this.page.showCompletionFeedback(
-      `Exercise complete! ${rating} (${stars} out of ${MAX_STARS} stars)`,
+      `Exercise complete! ${formatStars(stars)} (${stars} out of ${MAX_STARS} stars)`,
     );
     this.timer = setTimeout(() => {
       this.timer = null;

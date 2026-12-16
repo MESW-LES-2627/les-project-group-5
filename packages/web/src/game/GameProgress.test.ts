@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   exerciseStars,
   firstIncompleteExercise,
+  formatAttempts,
+  formatStars,
   isLevelUnlocked,
   NoteSequenceAttempt,
   orderExercises,
@@ -107,5 +109,19 @@ describe('exerciseStars', () => {
     expect(exerciseStars(undefined)).toBe(0);
     expect(exerciseStars(result('in-progress', null, 2))).toBe(0);
     expect(exerciseStars(result('failed', null, 3))).toBe(0);
+  });
+});
+
+describe('progress labels', () => {
+  it('draws filled and empty stars out of three', () => {
+    expect(formatStars(3)).toBe('★★★');
+    expect(formatStars(1)).toBe('★☆☆');
+    expect(formatStars(0)).toBe('☆☆☆');
+  });
+
+  it('uses the singular only for one attempt', () => {
+    expect(formatAttempts(1)).toBe('1 attempt');
+    expect(formatAttempts(2)).toBe('2 attempts');
+    expect(formatAttempts(0)).toBe('0 attempts');
   });
 });

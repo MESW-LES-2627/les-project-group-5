@@ -183,7 +183,7 @@ export class GameProgressController {
       return;
     }
     if (answer.kind === 'failed') {
-      this.page.showProgressMessage('Could not restart the exercise. Check your connection and try again.');
+      this.page.showProgressMessage('Could not restart the exercise. Check your connection and try again.', 'error');
       return;
     }
 
@@ -245,7 +245,7 @@ export class GameProgressController {
       this.page.showProgressMessage('Replay this exercise. Best result updates when you finish in fewer attempts.');
     }
     if (result?.status === 'failed') {
-      this.page.showProgressMessage('All three attempts are used. Restart the exercise to try again.');
+      this.page.showProgressMessage('All three attempts are used. Restart the exercise to try again.', 'error');
     }
   }
 
@@ -286,7 +286,7 @@ export class GameProgressController {
     }
     if (answer.kind === 'failed') {
       this.page.setProgressStatus('failed');
-      this.page.showProgressMessage('Could not start the replay. Use Restart exercise to try again.');
+      this.page.showProgressMessage('Could not start the replay. Use Restart exercise to try again.', 'error');
       return;
     }
 
@@ -352,12 +352,12 @@ export class GameProgressController {
       if (this.pendingCompletion) {
         this.pendingCompletion.saved = true;
         this.pendingCompletion.stars = exerciseStars(result);
-        this.page.showProgressMessage('Exercise complete. Release the last note to continue.');
+        this.page.showProgressMessage('Exercise complete. Release the last note to continue.', 'success');
         this.finishPendingCompletion();
       }
     } else {
       if (replayFailed) {
-        this.page.showProgressMessage('All three replay attempts are used. Restart to try again; completion is preserved.');
+        this.page.showProgressMessage('All three replay attempts are used. Restart to try again; completion is preserved.', 'error');
       } else {
         showFailedAttemptMessage(this.page, result.status);
       }

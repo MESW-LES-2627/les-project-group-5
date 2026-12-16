@@ -26,6 +26,7 @@ class TestProgressView {
   bestAttempts: number | null = null;
   status: ExerciseProgressStatus | null = null;
   message = '';
+  messageTone: 'info' | 'success' | 'error' = 'info';
   levelNavigation: GameLevelNavigationState | null = null;
   lockedLevel: number | null = null;
   lockedExercises: readonly GameExercise[] = [];
@@ -144,7 +145,10 @@ class TestProgressView {
 
   showProgressLoadError(message: string): void { this.message = message; }
 
-  showProgressMessage(message: string): void { this.message = message; }
+  showProgressMessage(message: string, tone: 'info' | 'success' | 'error' = 'info'): void {
+    this.message = message;
+    this.messageTone = tone;
+  }
 
   showCompletionFeedback(message: string): void { this.completionFeedback = message; }
 
@@ -286,8 +290,12 @@ describe('GameProgressController', () => {
     await controller.loadProgress();
 
     await controller.acceptNote('D');
+    expect(page.message).toContain('Incorrect note');
+    expect(page.messageTone).toBe('error');
     await controller.acceptNote('C');
     await controller.acceptNote('D');
+    expect(page.message).toBe('Exercise complete. Release the last note to continue.');
+    expect(page.messageTone).toBe('success');
     controller.noteStopped();
 
     expect(page.completionFeedback).toBe('Exercise complete! ★★☆ (2 out of 3 stars)');

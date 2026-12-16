@@ -41,6 +41,16 @@ export function exerciseStars(result: ExerciseProgressResult | undefined): numbe
   return Math.max(0, MAX_STARS + 1 - result.bestAttempts);
 }
 
+/** Star rating as symbols, for example "★★☆" for 2 stars. */
+export function formatStars(stars: number): string {
+  return '★'.repeat(stars) + '☆'.repeat(MAX_STARS - stars);
+}
+
+/** "1 attempt" or "N attempts". */
+export function formatAttempts(count: number): string {
+  return `${count} ${count === 1 ? 'attempt' : 'attempts'}`;
+}
+
 /** Orders exercises by level while retaining JSON order for exercises at the same level. */
 export function orderExercises(exercises: readonly GameExercise[]): GameExercise[] {
   return exercises
