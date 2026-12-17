@@ -58,7 +58,7 @@ describe('parseExerciseConfigurations', () => {
       level: 1,
       title: 'Invalid exercise',
       key: 'C',
-      scale: 'blues',
+      scale: 'unknown-scale',
       sequence: ['C'],
     }];
 

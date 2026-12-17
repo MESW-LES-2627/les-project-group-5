@@ -1,10 +1,10 @@
 import { PITCH_CLASSES, ScaleType, type Handedness, type PitchClass, type LayoutKind } from '@instrument/domain';
 import { appHeader } from './appHeader';
 
-const SCALE_OPTIONS: readonly { type: ScaleType; label: string }[] = [
-  { type: ScaleType.MAJOR, label: 'Major' },
-  { type: ScaleType.NATURAL_MINOR, label: 'Natural minor' },
-];
+const SCALE_OPTIONS: readonly { type: ScaleType; label: string }[] = ScaleType.ALL.map((type) => ({
+  type,
+  label: type.name,
+}));
 
 // SingleBoxLayout remains available as a domain prototype, but is intentionally not a player setting.
 export const LAYOUT_OPTIONS: readonly { kind: LayoutKind; label: string }[] = [

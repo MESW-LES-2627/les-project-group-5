@@ -243,6 +243,13 @@ describe('SettingsStore saving and restoring', () => {
     expect(store.sensitivity).toBe(0.8);
   });
 
+  it.each(ScaleType.ALL.slice(2))('restores the %s scale after reloading', (scale) => {
+    const storage = new MemoryStorage();
+    new SettingsStore(storage).setScale(scale);
+
+    expect(new SettingsStore(storage).scale).toBe(scale);
+  });
+
   it('does not write to the storage while restoring', () => {
     const storage = storageWith({ pitch: 'D' });
     const save = vi.spyOn(storage, 'save');

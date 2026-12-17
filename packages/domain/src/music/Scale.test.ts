@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEGREES, type Degree } from './Degree';
 import { Scale } from './Scale';
 import { ScaleType } from './ScaleType';
+import type { PitchClass } from './PitchClass';
 
 const cMajor = new Scale('C', ScaleType.MAJOR);
 const gMajor = new Scale('G', ScaleType.MAJOR);
@@ -55,6 +56,32 @@ describe('Scale', () => {
 
     it('A natural minor: A B C D E F G A', () => {
       expect(DEGREES.map((d) => aMinor.noteNameOf(d))).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'A']);
+    });
+
+    it('maps representative notes for every additional scale', () => {
+      const cases: {
+        type: ScaleType;
+        root: PitchClass;
+        notes: readonly (readonly [Degree, PitchClass])[];
+      }[] = [
+        { type: ScaleType.DORIAN, root: 'D', notes: [[3, 'F'], [7, 'C']] },
+        { type: ScaleType.PHRYGIAN, root: 'E', notes: [[2, 'F'], [6, 'C']] },
+        { type: ScaleType.LYDIAN, root: 'F', notes: [[4, 'B'], [7, 'E']] },
+        { type: ScaleType.MIXOLYDIAN, root: 'G', notes: [[3, 'B'], [7, 'F']] },
+        { type: ScaleType.LOCRIAN, root: 'B', notes: [[2, 'C'], [5, 'F']] },
+        { type: ScaleType.HARMONIC_MINOR, root: 'A', notes: [[6, 'F'], [7, 'G#']] },
+        { type: ScaleType.MELODIC_MINOR, root: 'C', notes: [[6, 'A'], [7, 'B']] },
+        { type: ScaleType.MAJOR_PENTATONIC, root: 'C', notes: [[6, 'C'], [8, 'E']] },
+        { type: ScaleType.MINOR_PENTATONIC, root: 'A', notes: [[6, 'A'], [8, 'D']] },
+        { type: ScaleType.BLUES, root: 'C', notes: [[4, 'F#'], [8, 'D#']] },
+      ];
+
+      for (const { type, root, notes } of cases) {
+        const scale = new Scale(root, type);
+        for (const [degree, expectedNote] of notes) {
+          expect(scale.noteNameOf(degree)).toBe(expectedNote);
+        }
+      }
     });
   });
 
