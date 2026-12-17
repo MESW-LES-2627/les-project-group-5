@@ -11,6 +11,11 @@ export class GameLevelReplay {
     return this.level !== null;
   }
 
+  /** The level being replayed, or null when no replay is running. */
+  get currentLevel(): number | null {
+    return this.level;
+  }
+
   start(
     level: number,
     exercises: readonly GameExercise[],

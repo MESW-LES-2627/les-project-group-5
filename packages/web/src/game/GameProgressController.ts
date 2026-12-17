@@ -8,7 +8,7 @@ import type { GameExercise } from './exerciseData';
 import { GameCompletionTransition } from './GameCompletionTransition';
 import { GameLevelReplay } from './GameLevelReplay';
 import { showAttemptSaveFailure, showFailedAttemptMessage } from './GameProgressFeedback';
-import { firstIncompleteExercise, NoteSequenceAttempt } from './GameProgress';
+import { exerciseStars, firstIncompleteExercise, NoteSequenceAttempt } from './GameProgress';
 import { GameLevelProgression } from './GameLevelProgression';
 import type { GamePage } from '../pages/GamePage';
 
@@ -21,6 +21,7 @@ type ProgressView = Pick<
   | 'onProgressRetry'
   | 'onRepeatLevel'
   | 'onLevelNavigate'
+  | 'onLevelSelect'
   | 'setExercise'
   | 'setExerciseList'
   | 'setLevelNavigation'
@@ -182,7 +183,7 @@ export class GameProgressController {
       return;
     }
     if (answer.kind === 'failed') {
-      this.page.showProgressMessage('Could not restart the exercise. Check your connection and try again.');
+      this.page.showProgressMessage('Could not restart the exercise. Check your connection and try again.', 'error');
       return;
     }
 
@@ -244,7 +245,7 @@ export class GameProgressController {
       this.page.showProgressMessage('Replay this exercise. Best result updates when you finish in fewer attempts.');
     }
     if (result?.status === 'failed') {
-      this.page.showProgressMessage('All three attempts are used. Restart the exercise to try again.');
+      this.page.showProgressMessage('All three attempts are used. Restart the exercise to try again.', 'error');
     }
   }
 
@@ -285,7 +286,7 @@ export class GameProgressController {
     }
     if (answer.kind === 'failed') {
       this.page.setProgressStatus('failed');
-      this.page.showProgressMessage('Could not start the replay. Use Restart exercise to try again.');
+      this.page.showProgressMessage('Could not start the replay. Use Restart exercise to try again.', 'error');
       return;
     }
 
@@ -350,13 +351,13 @@ export class GameProgressController {
     if (outcome === 'completed') {
       if (this.pendingCompletion) {
         this.pendingCompletion.saved = true;
-        this.pendingCompletion.stars = 4 - result.attemptsInRound;
-        this.page.showProgressMessage('Exercise complete. Release the last note to continue.');
+        this.pendingCompletion.stars = exerciseStars(result);
+        this.page.showProgressMessage('Exercise complete. Release the last note to continue.', 'success');
         this.finishPendingCompletion();
       }
     } else {
       if (replayFailed) {
-        this.page.showProgressMessage('All three replay attempts are used. Restart to try again; completion is preserved.');
+        this.page.showProgressMessage('All three replay attempts are used. Restart to try again; completion is preserved.', 'error');
       } else {
         showFailedAttemptMessage(this.page, result.status);
       }
@@ -371,9 +372,16 @@ export class GameProgressController {
   }
 
   private async advanceAfterCompletion(): Promise<void> {
+    const replayedLevel = this.levelReplay.currentLevel;
     const nextReplay = this.levelReplay.next();
     if (nextReplay) {
       await this.prepareReplayExercise(nextReplay);
+      return;
+    }
+    // Stay on the level that was just replayed, so "Repeat level" repeats that level
+    // instead of jumping to the last level.
+    if (replayedLevel !== null) {
+      this.levelProgression.selectLevel(replayedLevel);
       return;
     }
     this.showNextExercise();
