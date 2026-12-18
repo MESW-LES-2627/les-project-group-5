@@ -17,7 +17,7 @@ describe.skipIf(!TEST_DATABASE_URL)('migrations on an empty database', () => {
     expect(applied[0]).toBe('001_create_account_tables.sql');
     // Every migration runs, and in order: no number missing or run twice.
     expect(applied).toEqual([...applied].sort());
-    expect(applied.length).toBeGreaterThanOrEqual(5);
+    expect(applied.length).toBeGreaterThanOrEqual(6);
   });
 
   it('create every table the server uses', async () => {

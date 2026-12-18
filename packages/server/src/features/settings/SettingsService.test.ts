@@ -1,4 +1,4 @@
-import { DEFAULT_PLAYER_SETTINGS, ScaleType, toSaved } from '@instrument/domain';
+import { DEFAULT_PLAYER_SETTINGS, ScaleType, SoundPreset, toSaved } from '@instrument/domain';
 import { describe, expect, it } from 'vitest';
 import { SettingsService } from './SettingsService';
 import { InMemorySettingsRepository } from './testDoubles';
@@ -12,6 +12,7 @@ const CHOSEN = toSaved({
   scale: ScaleType.NATURAL_MINOR,
   layout: 'piano',
   sensitivity: 0.3,
+  sound: SoundPreset.GUITAR,
 });
 
 function setUp() {
@@ -48,6 +49,7 @@ describe('SettingsService', () => {
   it.each([
     ['an incomplete body', { hand: 'Left' }],
     ['an unknown layout', { ...CHOSEN, layout: 'single-box' }],
+    ['an unknown sound', { ...CHOSEN, sound: 'banjo' }],
     ['an unknown play mode', { ...CHOSEN, playWith: 'foot' }],
     ['a sensitivity above 1', { ...CHOSEN, sensitivity: 2 }],
     ['something that is not an object', 'settings'],

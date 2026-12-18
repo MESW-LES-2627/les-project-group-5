@@ -16,6 +16,7 @@ const CHOSEN = {
   scale: 'natural-minor',
   layout: 'piano',
   sensitivity: 0.3,
+  sound: 'guitar',
 };
 
 describe.skipIf(!TEST_DATABASE_URL)('settings routes with a real database', () => {
@@ -79,6 +80,15 @@ describe.skipIf(!TEST_DATABASE_URL)('settings routes with a real database', () =
       await putSettings(ana, CHOSEN);
 
       const response = await putSettings(ana, { ...CHOSEN, layout: 'guitar' });
+
+      expect(response.statusCode).toBe(400);
+      expect((await getSettings(ana)).json()).toEqual(CHOSEN);
+    });
+
+    it('rejects an unknown sound id, and keeps the saved settings', async () => {
+      await putSettings(ana, CHOSEN);
+
+      const response = await putSettings(ana, { ...CHOSEN, sound: 'banjo' });
 
       expect(response.statusCode).toBe(400);
       expect((await getSettings(ana)).json()).toEqual(CHOSEN);

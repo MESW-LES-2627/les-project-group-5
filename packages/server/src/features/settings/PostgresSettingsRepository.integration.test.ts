@@ -16,6 +16,7 @@ const CHOSEN: SavedSettings = {
   scale: 'natural-minor',
   layout: 'piano',
   sensitivity: 0.3,
+  sound: 'guitar',
 };
 const savedAt = new Date('2026-12-01T12:00:00Z');
 
@@ -55,9 +56,9 @@ describe.skipIf(!TEST_DATABASE_URL)('PostgresSettingsRepository', () => {
 
     it('replaces the previous settings of the same account', async () => {
       await settings.save(userId, CHOSEN, savedAt);
-      await settings.save(userId, { ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1 }, savedAt);
+      await settings.save(userId, { ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1, sound: 'flute' }, savedAt);
 
-      expect(await settings.find(userId)).toEqual({ ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1 });
+      expect(await settings.find(userId)).toEqual({ ...CHOSEN, pitch: 'F#', scale: 'major', sensitivity: 1, sound: 'flute' });
     });
 
     it.each([
@@ -84,22 +85,28 @@ describe.skipIf(!TEST_DATABASE_URL)('PostgresSettingsRepository', () => {
         .rejects.toThrow(/user_settings_layout_check/);
     });
 
-    it('is refused by the database for a play mode that migration 006 does not allow', async () => {
+    it('is refused by the database for an unknown sound id', async () => {
+      await expect(settings.save(userId, { ...CHOSEN, sound: 'banjo' }, savedAt))
+        .rejects.toThrow(/user_settings_sound_check/);
+    });
+
+    it('is refused by the database for a play mode that migration 007 does not allow', async () => {
       await expect(settings.save(userId, { ...CHOSEN, playWith: 'foot' as SavedSettings['playWith'] }, savedAt))
         .rejects.toThrow(/user_settings_play_with_check/);
     });
   });
 
-  describe('settings saved before head mode (migration 006)', () => {
-    it('play with the hand', async () => {
-      // A row written the way the code wrote it before 006, without play_with: the column's default fills it in.
+  describe('settings saved before head mode and sounds (migrations 007 and 008)', () => {
+    it('play with the hand and the Soft sound', async () => {
+      // A row written the way the code wrote it before 007 and 008, without play_with or sound:
+      // the columns' defaults fill them in.
       await pool.query(
         `INSERT INTO user_settings (user_id, dominant_hand, camera_preview, scale_root, scale_type, layout, sensitivity)
          VALUES ($1, 'Left', false, 'D', 'natural-minor', 'piano', 0.3)`,
         [userId],
       );
 
-      expect(await settings.find(userId)).toEqual({ ...CHOSEN, playWith: 'hand' });
+      expect(await settings.find(userId)).toEqual({ ...CHOSEN, playWith: 'hand', sound: 'soft' });
     });
   });
 });

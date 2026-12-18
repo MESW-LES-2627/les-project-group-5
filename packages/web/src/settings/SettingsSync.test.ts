@@ -69,6 +69,7 @@ const ACCOUNT_SETTINGS: PlayerSettings = {
   scale: ScaleType.NATURAL_MINOR,
   layout: 'piano',
   sensitivity: 0.3,
+  sound: DEFAULT_PLAYER_SETTINGS.sound,
 };
 
 /** Lets pending promises (the fake server's answers) finish. */
