@@ -12,6 +12,23 @@ describe('PianoLayout', () => {
     ]);
   });
 
+  it('extends the keyboard through all degrees of pentatonic and blues scales', () => {
+    const cases = [
+      { type: ScaleType.MAJOR_PENTATONIC, keyCount: 17 },
+      { type: ScaleType.MINOR_PENTATONIC, keyCount: 18 },
+      { type: ScaleType.BLUES, keyCount: 16 },
+    ];
+
+    for (const { type, keyCount } of cases) {
+      const keys = new PianoLayout().keys(new Scale('C', type));
+
+      expect(keys).toHaveLength(keyCount);
+      expect(keys.filter((key) => key.degree !== null).map((key) => key.degree)).toEqual([
+        1, 2, 3, 4, 5, 6, 7, 8,
+      ]);
+    }
+  });
+
   it('keeps pitch identity when the selected root starts on a black key', () => {
     const keys = new PianoLayout().keys(new Scale('C#', ScaleType.MAJOR));
 

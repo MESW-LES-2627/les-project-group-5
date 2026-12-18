@@ -25,6 +25,7 @@ A musical instrument that runs in the browser and is played with your hand inste
 | [npm workspaces](https://docs.npmjs.com/cli/using-npm/workspaces) | One repository with several packages (`domain`, `web`, `server`) that share one `npm install`. |
 | [Vite](https://vite.dev/) | Runs the web app in development (with instant reload) and builds it for production. |
 | [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) (`@mediapipe/tasks-vision`) | Finds the hand in each camera frame and returns 21 points (wrist, finger joints, fingertips). |
+| [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (`@mediapipe/tasks-vision`) | Head mode: finds the face, how the head is turned and tilted, and how open the mouth is (`jawOpen`). |
 | [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API) | Built into the browser. Generates the sound of the note. |
 | [Fastify](https://fastify.dev/) | The web server framework. Only used in the server's HTTP layer (controllers). |
 | [PostgreSQL](https://www.postgresql.org/) on [Supabase](https://supabase.com/) + [`pg`](https://node-postgres.com/) | Hosted database for the optional accounts and saved data. Only the server talks to it, with hand-written SQL through `pg` (no `supabase-js`, no Supabase Auth). |
@@ -81,7 +82,7 @@ The full explanation, with the real-time pipeline step by step, is in the [devel
 │   │   └── src/
 │   │       ├── main.ts        # Composition root: creates and connects all objects
 │   │       ├── camera/        # Camera (opens the webcam)
-│   │       ├── tracking/      # HandTracker interface, MediaPipeHandTracker, FakeHandTracker
+│   │       ├── tracking/      # HandTracker and FaceTracker interfaces, their MediaPipe adapters and fakes
 │   │       ├── audio/         # Synth interface, WebAudioSynth, SoundOutput
 │   │       ├── instrument/    # InstrumentLoop (runs the pipeline on every camera frame)
 │   │       ├── pages/         # InstrumentPage (draws the screen)

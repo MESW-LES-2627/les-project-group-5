@@ -1,10 +1,18 @@
-import { PITCH_CLASSES, ScaleType, SoundPreset, type Handedness, type PitchClass, type LayoutKind } from '@instrument/domain';
+import {
+  PITCH_CLASSES,
+  ScaleType,
+  SoundPreset,
+  type Handedness,
+  type PitchClass,
+  type LayoutKind,
+  type PlayMode,
+} from '@instrument/domain';
 import { appHeader } from './appHeader';
 
-const SCALE_OPTIONS: readonly { type: ScaleType; label: string }[] = [
-  { type: ScaleType.MAJOR, label: 'Major' },
-  { type: ScaleType.NATURAL_MINOR, label: 'Natural minor' },
-];
+const SCALE_OPTIONS: readonly { type: ScaleType; label: string }[] = ScaleType.ALL.map((type) => ({
+  type,
+  label: type.name,
+}));
 
 // SingleBoxLayout remains available as a domain prototype, but is intentionally not a player setting.
 export const LAYOUT_OPTIONS: readonly { kind: LayoutKind; label: string }[] = [
@@ -14,6 +22,9 @@ export const LAYOUT_OPTIONS: readonly { kind: LayoutKind; label: string }[] = [
 
 /** The settings screen. It only draws the choices and reports changes; it doesn't store anything. */
 export class SettingsPage {
+  private readonly playWithSelector: HTMLElement;
+  private readonly handSection: HTMLElement;
+  private readonly sensitivitySection: HTMLElement;
   private readonly handSelector: HTMLElement;
   private readonly pitchSelector: HTMLSelectElement;
   private readonly scaleSelector: HTMLSelectElement;
@@ -31,7 +42,7 @@ export class SettingsPage {
     const scaleOptions = SCALE_OPTIONS.map((o, i) => `<option value="${i}">${o.label}</option>`).join('');
     const layoutOptions = LAYOUT_OPTIONS.map((o) => `<option value="${o.kind}">${o.label}</option>`).join('');
     const soundOptions = SoundPreset.ALL.map((sound) => `<option value="${sound.id}">${sound.name}</option>`).join('');
-    // The hand choice uses real radio buttons styled as the template's two-button switch,
+    // The play mode and hand choices use real radio buttons styled as the template's two-button switch,
     // so the keyboard and screen readers keep working without extra code.
     root.innerHTML = `
       <div class="app-shell">
@@ -50,6 +61,17 @@ export class SettingsPage {
           <p class="form-message settings-save-problem" role="status" aria-live="polite"></p>
           <div class="settings-panel">
             <section>
+              <div class="section-title">
+                <h2>Play with</h2>
+                <p>Play with your hand, or turn your head and open your mouth.</p>
+              </div>
+              <fieldset class="segmented play-with-selector">
+                <legend class="visually-hidden">Play with</legend>
+                <label><input type="radio" name="play-with" value="hand" checked><span>Hand</span></label>
+                <label><input type="radio" name="play-with" value="head"><span>Head</span></label>
+              </fieldset>
+            </section>
+            <section class="hand-section">
               <div class="section-title">
                 <h2>Dominant hand</h2>
                 <p>Choose which hand controls the instrument.</p>
@@ -79,7 +101,7 @@ export class SettingsPage {
                 <label>Layout <select class="layout-select">${layoutOptions}</select></label>
               </div>
             </section>
-            <section>
+            <section class="sensitivity-section" hidden>
               <div class="section-title">
                 <h2>Sound</h2>
                 <p>Choose the sound used by the instrument and game.</p>
@@ -91,7 +113,7 @@ export class SettingsPage {
             <section>
               <div class="section-title">
                 <h2>Sensitivity</h2>
-                <p>How far your hand has to move to cover all the pads.</p>
+                <p>How far your head has to turn to cover all the pads.</p>
               </div>
               <div class="slider">
                 <span>Low</span>
@@ -113,6 +135,9 @@ export class SettingsPage {
           <a class="done-button" href="#/">Done</a>
         </main>
       </div>`;
+    this.playWithSelector = find(root, '.play-with-selector');
+    this.handSection = find(root, '.hand-section');
+    this.sensitivitySection = find(root, '.sensitivity-section');
     this.handSelector = find(root, '.hand-selector');
     this.pitchSelector = find(root, '.root-select');
     this.scaleSelector = find(root, '.scale-type-select');
@@ -134,6 +159,15 @@ export class SettingsPage {
   setServerStatus(online: boolean): void {
     this.serverStatus.textContent = online ? 'Server: online' : 'Server: offline';
     this.serverStatus.classList.toggle('online', online);
+  }
+
+  /** Reports a play mode choice made by the user. */
+  onPlayWithChange(handler: (mode: PlayMode) => void): void {
+    this.playWithSelector.addEventListener('change', (event) => {
+      const value = (event.target as HTMLInputElement).value;
+      if (value !== 'hand' && value !== 'head') return;
+      handler(value);
+    });
   }
 
   /** Reports a hand choice made by the user. */
@@ -187,6 +221,17 @@ export class SettingsPage {
       const sound = SoundPreset.fromId(this.soundSelector.value);
       if (sound) handler(sound);
     });
+  }
+
+  /**
+   * Shows the play mode, and only the options that matter for it:
+   * the dominant hand for the hand, the sensitivity for the head (the hand plays at the default sensitivity).
+   */
+  setPlayWith(mode: PlayMode): void {
+    const input = this.playWithSelector.querySelector<HTMLInputElement>(`input[value="${mode}"]`);
+    if (input) input.checked = true;
+    this.handSection.hidden = mode === 'head';
+    this.sensitivitySection.hidden = mode === 'hand';
   }
 
   /** Shows which hand is selected. */

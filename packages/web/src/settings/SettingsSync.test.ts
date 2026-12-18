@@ -62,6 +62,7 @@ class FakeApi implements SettingsApi {
 }
 
 const ACCOUNT_SETTINGS: PlayerSettings = {
+  playWith: 'head',
   hand: 'Left',
   cameraPreview: false,
   pitch: 'F#',

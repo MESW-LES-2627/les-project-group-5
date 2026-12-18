@@ -1,6 +1,7 @@
 import { ScaleType } from '@instrument/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameProgressController } from './GameProgressController';
+import { exerciseStars } from './GameProgress';
 import type {
   ExerciseAttemptOutcome,
   ExerciseProgressResult,
@@ -25,6 +26,7 @@ class TestProgressView {
   bestAttempts: number | null = null;
   status: ExerciseProgressStatus | null = null;
   message = '';
+  messageTone: 'info' | 'success' | 'error' = 'info';
   levelNavigation: GameLevelNavigationState | null = null;
   lockedLevel: number | null = null;
   lockedExercises: readonly GameExercise[] = [];
@@ -32,9 +34,17 @@ class TestProgressView {
   completedExercises: readonly GameExercise[] = [];
   playbackState: 'ready' | 'playing' | 'responding' | 'finishing' = 'ready';
   completionFeedback = '';
+  /** The last data sent to the "Level info" overview, or null if it was never refreshed. */
+  exerciseList: {
+    exercises: readonly GameExercise[];
+    results: readonly ExerciseProgressResult[];
+    selectedId: string | null;
+  } | null = null;
+
   private restartHandler: (() => void) | null = null;
   private repeatLevelHandler: ((level: number) => void) | null = null;
   private levelNavigateHandler: ((direction: -1 | 1) => void) | null = null;
+  private levelSelectHandler: ((level: number) => void) | null = null;
 
   onRestart(handler: () => void): void {
     this.restartHandler = handler;
@@ -52,8 +62,16 @@ class TestProgressView {
     this.levelNavigateHandler = handler;
   }
 
+  onLevelSelect(handler: (level: number) => void): void {
+    this.levelSelectHandler = handler;
+  }
+
   restart(): void {
     this.restartHandler?.();
+  }
+
+  selectLevel(level: number): void {
+    this.levelSelectHandler?.(level);
   }
 
   repeatLevel(level: number): void {
@@ -73,7 +91,18 @@ class TestProgressView {
     if (exercise) this.canRespond = true;
   }
 
-  setExerciseList(): void {}
+  setExerciseList(
+    exercises: readonly GameExercise[],
+    results: readonly ExerciseProgressResult[],
+    selectedId: string | null,
+  ): void {
+    this.exerciseList = { exercises, results, selectedId };
+  }
+
+  /** Stars that "Level info" shows for one exercise, from the last overview refresh. */
+  overviewStars(exerciseId: string): number {
+    return exerciseStars(this.exerciseList?.results.find((result) => result.exerciseId === exerciseId));
+  }
 
   setAttemptCount(count: number): void {
     this.attempts = count;
@@ -116,7 +145,10 @@ class TestProgressView {
 
   showProgressLoadError(message: string): void { this.message = message; }
 
-  showProgressMessage(message: string): void { this.message = message; }
+  showProgressMessage(message: string, tone: 'info' | 'success' | 'error' = 'info'): void {
+    this.message = message;
+    this.messageTone = tone;
+  }
 
   showCompletionFeedback(message: string): void { this.completionFeedback = message; }
 
@@ -250,6 +282,74 @@ describe('GameProgressController', () => {
     expect(page.completionFeedback).toBe('');
   });
 
+  it('gives 2 stars when an exercise is completed on the second attempt', async () => {
+    const { api } = fakeApi();
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1)]);
+    await controller.loadProgress();
+
+    await controller.acceptNote('D');
+    expect(page.message).toContain('Incorrect note');
+    expect(page.messageTone).toBe('error');
+    await controller.acceptNote('C');
+    await controller.acceptNote('D');
+    expect(page.message).toBe('Exercise complete. Release the last note to continue.');
+    expect(page.messageTone).toBe('success');
+    controller.noteStopped();
+
+    expect(page.completionFeedback).toBe('Exercise complete! ★★☆ (2 out of 3 stars)');
+    expect(page.overviewStars('1')).toBe(2);
+  });
+
+  it('gives 1 star when an exercise is completed on the third attempt', async () => {
+    const { api } = fakeApi();
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1)]);
+    await controller.loadProgress();
+
+    await controller.acceptNote('D');
+    await controller.acceptNote('D');
+    await controller.acceptNote('C');
+    await controller.acceptNote('D');
+    controller.noteStopped();
+
+    expect(page.completionFeedback).toBe('Exercise complete! ★☆☆ (1 out of 3 stars)');
+    expect(page.overviewStars('1')).toBe(1);
+  });
+
+  it('refreshes the Level info overview after loading progress', async () => {
+    const { api, results } = fakeApi();
+    results.set('1', { exerciseId: '1', status: 'completed', attempts: 2, attemptsInRound: 2, bestAttempts: 2 });
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    const exercises = [exercise(1, 1), exercise(2, 1)];
+    controller.setExercises(exercises);
+    expect(page.exerciseList).toBeNull();
+
+    await controller.loadProgress();
+
+    expect(page.exerciseList?.exercises).toEqual(exercises);
+    expect(page.exerciseList?.results).toEqual([results.get('1')]);
+    expect(page.exerciseList?.selectedId).toBe('2');
+    expect(page.overviewStars('1')).toBe(2);
+  });
+
+  it('empties the Level info overview after clearing progress', async () => {
+    const { api, results } = fakeApi();
+    results.set('1', { exerciseId: '1', status: 'completed', attempts: 1, attemptsInRound: 1, bestAttempts: 1 });
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1), exercise(2, 1)]);
+    await controller.loadProgress();
+    expect(page.exerciseList?.results).toHaveLength(1);
+
+    controller.clearProgress();
+
+    expect(page.exerciseList).toEqual({ exercises: [], results: [], selectedId: null });
+  });
+
   it('waits for the saved result when the player releases the final note first', async () => {
     vi.useFakeTimers();
     const { api } = fakeApi();
@@ -377,7 +477,8 @@ describe('GameProgressController', () => {
       attemptsInRound: 2,
       bestAttempts: 1,
     });
-    expect(page.exercise?.id).toBe(3);
+    expect(page.exercise).toBeNull();
+    expect(page.completedLevel).toBe(1);
   });
 
   it('limits a completed-level replay to three attempts without revoking completion', async () => {
@@ -445,5 +546,69 @@ describe('GameProgressController', () => {
     expect(page.completedLevel).toBe(2);
     page.repeatLevel(2);
     expect(page.exercise?.id).toBe(2);
+  });
+
+  it('lets the player pick an earlier level and stays on it after replaying it', async () => {
+    vi.useFakeTimers();
+    const { api, results } = fakeApi();
+    for (const id of ['1', '2']) {
+      results.set(id, { exerciseId: id, status: 'completed', attempts: 1, attemptsInRound: 1, bestAttempts: 1 });
+    }
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1), exercise(2, 2)]);
+    await controller.loadProgress();
+    expect(page.completedLevel).toBe(2);
+
+    page.selectLevel(1);
+    expect(page.completedLevel).toBe(1);
+    expect(page.levelNavigation?.level).toBe(1);
+
+    page.repeatLevel(1);
+    await Promise.resolve();
+    expect(page.exercise?.id).toBe(1);
+    page.completedLevel = null;
+    await controller.acceptNote('C');
+    await controller.acceptNote('D');
+    controller.noteStopped();
+    await vi.advanceTimersByTimeAsync(2500);
+
+    // The replayed level is shown again, so "Repeat level" repeats Level 1, not the last level.
+    expect(page.exercise).toBeNull();
+    expect(page.completedLevel).toBe(1);
+    expect(page.levelNavigation?.level).toBe(1);
+  });
+
+  it('rates a replayed exercise by its best result, like Level info', async () => {
+    vi.useFakeTimers();
+    const { api, results } = fakeApi();
+    results.set('1', { exerciseId: '1', status: 'completed', attempts: 1, attemptsInRound: 1, bestAttempts: 1 });
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1)]);
+    await controller.loadProgress();
+
+    page.repeatLevel(1);
+    await Promise.resolve();
+    await controller.acceptNote('D');
+    await controller.acceptNote('D');
+    await controller.acceptNote('C');
+    await controller.acceptNote('D');
+    controller.noteStopped();
+
+    // Finished on the third attempt this round, but the best result is still one attempt.
+    expect(results.get('1')).toMatchObject({ attemptsInRound: 3, bestAttempts: 1 });
+    expect(page.completionFeedback).toBe('Exercise complete! ★★★ (3 out of 3 stars)');
+  });
+
+  it('ignores a level that does not exist', async () => {
+    const { api } = fakeApi();
+    const page = new TestProgressView();
+    const controller = new GameProgressController(api, page, () => {});
+    controller.setExercises([exercise(1, 1), exercise(2, 2)]);
+    await controller.loadProgress();
+
+    page.selectLevel(9);
+    expect(page.exercise?.id).toBe(1);
   });
 });

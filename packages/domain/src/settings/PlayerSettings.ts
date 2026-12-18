@@ -5,12 +5,16 @@ import { PITCH_CLASSES, type PitchClass } from '../music/PitchClass';
 import { ScaleType } from '../music/ScaleType';
 import { SoundPreset } from '../music/SoundPreset';
 
+/** What plays the instrument: the dominant hand, or the head and mouth (US-E7-02, US-E7-03). */
+export type PlayMode = 'hand' | 'head';
+
 /**
  * Everything the player can choose on the Settings page (US-E4-01 to US-E4-05).
  * The same type is used in the browser (the store and the cookie) and on the server (the account),
  * so all of them agree on what a setting is and which values are allowed.
  */
 export interface PlayerSettings {
+  playWith: PlayMode;
   hand: Handedness;
   cameraPreview: boolean;
   /** The root note of the scale. */
@@ -24,6 +28,7 @@ export interface PlayerSettings {
 
 /** The settings of a new player, and what a missing or broken saved setting falls back to. */
 export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
+  playWith: 'hand',
   hand: 'Right',
   cameraPreview: true,
   pitch: 'C',
@@ -34,6 +39,15 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
 };
 
 /**
+ * The sensitivity the instrument plays with. The player chooses it only for head mode, where the head's range
+ * of movement differs a lot from person to person; the hand always plays at the default sensitivity.
+ * The chosen value stays saved while playing with the hand, so it comes back when switching to the head.
+ */
+export function playingSensitivity(settings: Pick<PlayerSettings, 'playWith' | 'sensitivity'>): number {
+  return settings.playWith === 'head' ? settings.sensitivity : DEFAULT_SENSITIVITY;
+}
+
+/**
  * The version of the saved form. Change it only if a setting changes meaning, not when one is added:
  * a new setting is simply missing in old saved settings, and fromSaved() gives it its default.
  */
@@ -42,6 +56,7 @@ export const SAVED_SETTINGS_VERSION = 1;
 /** The settings as plain JSON, as they are saved in the cookie, sent to the server and stored in the account. */
 export interface SavedSettings {
   version: number;
+  playWith: PlayMode;
   hand: Handedness;
   cameraPreview: boolean;
   pitch: PitchClass;
@@ -55,6 +70,7 @@ export interface SavedSettings {
 /** Every layout the player can choose. The Record makes TypeScript fail if a new LayoutKind is missing here. */
 const LAYOUT_KINDS: Record<LayoutKind, true> = { 'pad-grid': true, piano: true };
 
+const isPlayMode = (value: unknown): value is PlayMode => value === 'hand' || value === 'head';
 const isHand = (value: unknown): value is Handedness => value === 'Left' || value === 'Right';
 const isPitch = (value: unknown): value is PitchClass =>
   typeof value === 'string' && (PITCH_CLASSES as readonly string[]).includes(value);
@@ -69,6 +85,7 @@ const isSound = (value: unknown): value is string =>
 export function toSaved(settings: PlayerSettings): SavedSettings {
   return {
     version: SAVED_SETTINGS_VERSION,
+    playWith: settings.playWith,
     hand: settings.hand,
     cameraPreview: settings.cameraPreview,
     pitch: settings.pitch,
@@ -88,20 +105,22 @@ export function fromSaved(value: unknown): PlayerSettings {
   const saved = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const defaults = DEFAULT_PLAYER_SETTINGS;
   return {
+    // Settings saved before head mode existed have no playWith, so they keep playing with the hand.
+    playWith: isPlayMode(saved.playWith) ? saved.playWith : defaults.playWith,
     hand: isHand(saved.hand) ? saved.hand : defaults.hand,
     cameraPreview: typeof saved.cameraPreview === 'boolean' ? saved.cameraPreview : defaults.cameraPreview,
     pitch: isPitch(saved.pitch) ? saved.pitch : defaults.pitch,
     scale: ScaleType.fromId(saved.scale) ?? defaults.scale,
     layout: isLayout(saved.layout) ? saved.layout : defaults.layout,
-    // A number outside 0..1 is clamped; anything else gets the default.
-    sensitivity:
-      typeof saved.sensitivity === 'number' && Number.isFinite(saved.sensitivity)
-        ? Math.min(1, Math.max(0, saved.sensitivity))
-        : defaults.sensitivity,
-
+    sensitivity: readSensitivity(saved.sensitivity),
     sound: SoundPreset.fromId(saved.sound) ?? defaults.sound,
-
   };
+}
+
+/** A saved sensitivity: a number outside 0..1 is clamped; anything else gets the default. */
+function readSensitivity(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_PLAYER_SETTINGS.sensitivity;
+  return Math.min(1, Math.max(0, value));
 }
 
 /**
@@ -114,7 +133,8 @@ export function checkSaved(value: unknown): PlayerSettings | null {
   const saved = value as Record<string, unknown>;
   const scale = ScaleType.fromId(saved.scale);
   const valid =
-    isHand(saved.hand)
+    isPlayMode(saved.playWith)
+    && isHand(saved.hand)
     && typeof saved.cameraPreview === 'boolean'
     && isPitch(saved.pitch)
     && scale !== undefined

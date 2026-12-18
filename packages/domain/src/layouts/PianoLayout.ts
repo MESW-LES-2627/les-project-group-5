@@ -12,7 +12,7 @@ const KEYBOARD_TOP = 0.22;
 const WHITE_KEY_HEIGHT = 0.56;
 
 /**
- * One visible key in the selected root's octave. A null degree means the key is drawn
+ * One visible key in the selected scale's range. A null degree means the key is drawn
  * for the full chromatic keyboard, but is outside the scale and cannot be played.
  */
 export interface PianoKey {
@@ -30,18 +30,18 @@ export interface PianoKey {
 }
 
 /**
- * A 13-key chromatic octave from the selected root to the next root. It implements
+ * The chromatic range from the selected root through its last scale degree. It implements
  * Layout so the instrument can play its eight scale degrees without special tracking logic.
  */
 export class PianoLayout implements Layout {
   // hitTest has no scale argument, so regions() keeps the rendered keys for matching pointer input.
   private hitTestKeys: PianoKey[] = [];
 
-  /** Returns all semitone keys, marking selected-scale notes with their playable degree. */
+  /** Returns all semitone keys through the scale's last degree, marking playable notes. */
   keys(scale: Scale): PianoKey[] {
     const rootIndex = PITCH_CLASSES.indexOf(scale.root);
-    // Include offsets 0 through 12 so the root appears at both ends of the octave.
-    const notes = Array.from({ length: 13 }, (_, offset) => {
+    const lastInterval = scale.type.intervals[scale.type.intervals.length - 1];
+    const notes = Array.from({ length: lastInterval + 1 }, (_, offset) => {
       const pitchIndex = (rootIndex + offset) % PITCH_CLASSES.length;
       const interval = offset;
       const degreeIndex = scale.type.intervals.indexOf(interval);

@@ -24,6 +24,7 @@ new SettingsController(new SettingsService(repository), createRequireUser(sessio
 afterAll(() => app.close());
 
 const CHOSEN = toSaved({
+  playWith: 'head',
   hand: 'Left',
   cameraPreview: false,
   pitch: 'D',
@@ -79,7 +80,7 @@ describe('GET and PUT /api/settings', () => {
   });
 
   it('answers 400 to invalid settings', async () => {
-    const response = await putSettings({ ...CHOSEN, scale: 'blues' }, 'ana-token');
+    const response = await putSettings({ ...CHOSEN, scale: 'unknown-scale' }, 'ana-token');
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: 'invalid-settings' });
   });
