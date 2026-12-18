@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLAYER_SETTINGS, ScaleType } from '@instrument/domain';
+import { DEFAULT_PLAYER_SETTINGS, ScaleType, SoundPreset } from '@instrument/domain';
 import { ApiClient } from './ApiClient';
 
 /** A fake fetch that always gives the same answer, so no server is needed. */
@@ -321,6 +321,7 @@ describe('ApiClient exercise progress', () => {
 describe('ApiClient.loadSettings', () => {
   const saved = {
     version: 1,
+    playWith: 'head',
     hand: 'Left',
     cameraPreview: false,
     pitch: 'F#',
@@ -334,12 +335,14 @@ describe('ApiClient.loadSettings', () => {
     expect(await api.loadSettings()).toEqual({
       kind: 'found',
       settings: {
+        playWith: 'head',
         hand: 'Left',
         cameraPreview: false,
         pitch: 'F#',
         scale: ScaleType.NATURAL_MINOR,
         layout: 'piano',
         sensitivity: 0.3,
+        sound: SoundPreset.SOFT,
       },
     });
   });
@@ -380,12 +383,14 @@ describe('ApiClient.saveSettings', () => {
     expect(request?.init?.method).toBe('PUT');
     expect(JSON.parse(String(request?.init?.body))).toEqual({
       version: 1,
+      playWith: 'hand',
       hand: 'Right',
       cameraPreview: true,
       pitch: 'D',
       scale: 'major',
       layout: 'pad-grid',
       sensitivity: 0.5,
+      sound: 'soft',
     });
   });
 

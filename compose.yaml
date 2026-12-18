@@ -85,5 +85,25 @@ services:
     depends_on:
       - instrument-server
 
+  # A second, empty PostgreSQL only for the integration tests (see "Testing" in docs/developer-guide.md).
+  # Separate from "instrument-db" because the tests delete every table, and must never touch your own data.
+  # Not started by "docker compose up" (it's in the "test" profile). Start it with: docker compose up -d instrument-test-db
+  # Then run the tests with TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5434/instrument_test
+  instrument-test-db:
+    image: postgres:17
+    profiles: [test]
+    environment:
+      POSTGRES_USER: postgres
+      # Only reachable from your own computer, like "instrument-db".
+      POSTGRES_PASSWORD: postgres
+      # The name must end in "_test": the tests refuse to wipe any other database (testDatabase.ts).
+      POSTGRES_DB: instrument_test
+    # Kept in memory, not on disk: faster, and the tests rebuild the tables on every run anyway.
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      # 5434, so it doesn't clash with "instrument-db" (5433) or a Postgres on your computer (5432).
+      - "5434:5432"
+
 volumes:
   db-data:

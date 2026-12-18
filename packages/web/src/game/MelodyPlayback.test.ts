@@ -18,6 +18,9 @@ class RecordingSynth implements Synth {
     this.calls.push('noteOff');
   }
 
+  // These tests don't care which sound is used.
+  setPreset(): void {}
+
   setVolume(volume: number): void {
     this.calls.push(`volume ${volume}`);
   }

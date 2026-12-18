@@ -2,9 +2,10 @@ import { Scale } from '@instrument/domain';
 import type { ExerciseProgressStatus, ExerciseProgressResult } from '../api/ApiClient';
 import type { GameExercise } from '../game/exerciseData';
 import { GameCompletionFeedback } from './GameCompletionFeedback';
+import { GameFeedbackBanner, type FeedbackTone } from './GameFeedbackBanner';
 import { GameLevelNavigation, type GameLevelNavigationState } from './GameLevelNavigation';
 import { GameProgressIndicators } from './GameProgressIndicators';
-import { availableLevels, isLevelUnlocked } from '../game/GameProgress';
+import { availableLevels, exerciseStars, formatAttempts, isLevelUnlocked, MAX_STARS } from '../game/GameProgress';
 /** Adds exercise controls to the shared instrument stage without creating another camera surface. */
 export class GamePage {
   private exercise: GameExercise | null = null;
@@ -13,17 +14,21 @@ export class GamePage {
   private readonly controls: HTMLElement;
   private readonly levelNavigation: GameLevelNavigation;
   private readonly completionFeedback: GameCompletionFeedback;
+  private readonly feedback = new GameFeedbackBanner();
   private progressIndicators: GameProgressIndicators | null = null;
   private readonly instrumentLink: HTMLAnchorElement;
   private readonly gameLink: HTMLAnchorElement;
   private visible = false;
   private progressSaving = false;
+  /** Notes of the current attempt the player has already played correctly. */
+  private notesPlayed = 0;
   private playbackState: 'ready' | 'playing' | 'responding' | 'finishing' = 'ready';
   private playHandler: (() => void) | null = null;
   private exercisePlayHandler: (() => void) | null = null;
   private exerciseChangeHandler: (() => void) | null = null;
   private restartHandler: (() => void) | null = null;
   private progressRetryHandler: (() => void) | null = null;
+  private levelSelectHandler: ((level: number) => void) | null = null;
   private progressStatus: ExerciseProgressStatus | null = null;
   private readonly exerciseList: HTMLElement;
   private readonly levelInfoButton: HTMLButtonElement;
@@ -85,9 +90,12 @@ export class GamePage {
     closeButton.addEventListener('click', () => {
       this.levelInfoDialog.close();
     });
+    this.exerciseList.addEventListener('click', (event) => this.handleLevelSelectClick(event));
 
     this.controls.addEventListener('click', (event) => this.handleControlsClick(event));
     this.levelNavigation = new GameLevelNavigation(stage);
+    // The completed-level notice hides the exercise controls, so it opens the level list itself.
+    this.levelNavigation.onChooseLevel(() => this.levelInfoDialog.showModal());
     this.completionFeedback = new GameCompletionFeedback(stage);
     this.showLoading();
   }
@@ -130,6 +138,8 @@ export class GamePage {
 
   onLevelNavigate(handler: (direction: -1 | 1) => void): void { this.levelNavigation.onNavigate(handler); }
 
+  onLevelSelect(handler: (level: number) => void): void { this.levelSelectHandler = handler; }
+
   setLevelNavigation(state: GameLevelNavigationState | null): void {
     this.levelNavigation.setState(state);
   }
@@ -144,18 +154,15 @@ export class GamePage {
     const resultsById = new Map(results.map((result) => [result.exerciseId, result]));
 
     for (const level of availableLevels(exercises)) {
-      const heading = document.createElement('h2');
-      heading.textContent = `Level ${level}`;
-
       const list = document.createElement('ul');
       const unlocked = isLevelUnlocked(level, exercises, results);
+      const header = this.createLevelHeader(level, unlocked);
 
       for (const exercise of exercises.filter((entry) => entry.level === level)) {
         const id = String(exercise.id);
         const result = resultsById.get(id);
         const completed = result?.status === 'completed';
-        const bestAttempts = result?.bestAttempts;
-        const stars = completed && typeof bestAttempts === 'number' ? 4 - bestAttempts : 0;
+        const stars = exerciseStars(result);
 
         const item = document.createElement('li');
         const access = unlocked ? 'Unlocked' : 'Locked';
@@ -165,7 +172,7 @@ export class GamePage {
 
         const details = document.createElement('span');
         details.className = 'game-exercise-details';
-        details.textContent = `${access} · ${completion} · ${stars}/3 stars`;
+        details.textContent = `${access} · ${completion} · ${stars}/${MAX_STARS} stars`;
 
         item.append(title, details);
 
@@ -176,7 +183,7 @@ export class GamePage {
 
       const levelCard = document.createElement('section');
       levelCard.className = 'game-exercise-level';
-      levelCard.append(heading, list);
+      levelCard.append(header, list);
       this.exerciseList.append(levelCard);
     }
   }
@@ -204,8 +211,12 @@ export class GamePage {
     this.showLevelState(() => this.levelNavigation.showLocked(level, prerequisiteLevel, exercises));
   }
 
-  showLevelCompleted(level: number, exercises: readonly GameExercise[]): void {
-    this.showLevelState(() => this.levelNavigation.showCompleted(level, exercises));
+  showLevelCompleted(
+    level: number,
+    exercises: readonly GameExercise[],
+    results: readonly ExerciseProgressResult[],
+  ): void {
+    this.showLevelState(() => this.levelNavigation.showCompleted(level, exercises, results));
   }
 
   private showLevelState(renderNotice: () => void): void {
@@ -216,7 +227,7 @@ export class GamePage {
     this.playbackState = 'ready';
     this.controls.replaceChildren();
     this.progressIndicators = null;
-    this.levelNavigation.setDisabled(false);
+    this.updateActionState();
     renderNotice();
     this.updateEmptyState();
     this.exerciseChangeHandler?.();
@@ -298,7 +309,7 @@ export class GamePage {
     const labels = {
       ready: 'Play melody',
       playing: 'Listen…',
-      responding: 'Play again',
+      responding: 'Listen again',
       finishing: 'Finishing…',
     };
     const instructionText = {
@@ -318,19 +329,21 @@ export class GamePage {
   }
 
   setProgressCount(count: number): void {
+    this.notesPlayed = count;
     this.progressIndicators?.setCount(count);
+    this.updateActionState();
   }
 
   setAttemptCount(count: number): void {
     const attempts = this.controls.querySelector<HTMLElement>('.game-attempts');
-    if (attempts) attempts.textContent = `Attempts used: ${count} / 3`;
+    if (attempts) attempts.textContent = `Attempts: ${count} of 3`;
   }
 
   setBestAttemptCount(count: number | null): void {
     const best = this.controls.querySelector<HTMLElement>('.game-best-attempts');
     if (!best) return;
     best.hidden = count === null;
-    best.textContent = count === null ? '' : `Best: ${count} / 3`;
+    best.textContent = count === null ? '' : `Best: completed in ${formatAttempts(count)}`;
   }
 
   setProgressStatus(status: ExerciseProgressStatus): void {
@@ -342,9 +355,9 @@ export class GamePage {
     if (status === 'failed') this.setPlaybackState('ready');
   }
 
-  showProgressMessage(message: string): void {
-    const status = this.controls.querySelector<HTMLElement>('.game-progress-message');
-    if (status) status.textContent = message;
+  /** Shows feedback in the banner above the controls; an empty message hides it. */
+  showProgressMessage(message: string, tone: FeedbackTone = 'info'): void {
+    this.feedback.show(message, tone);
   }
 
   showCompletionFeedback(message: string): void {
@@ -387,28 +400,73 @@ export class GamePage {
          <ol class="game-progress" aria-label="Notes to reproduce"></ol>
         </div>  
     </div>
-      <div class="game-action">
-        <p class="game-instructions">
-          Listen to the notes, then play them back in the same order.
-        </p>
-        <div class="game-result">
-          <p class="game-attempts" aria-label="Attempts used"></p>
-          <p class="game-best-attempts" aria-label="Best result" hidden></p>
-          <p class="game-progress-message" role="status" aria-live="polite"></p>
+      <div class="game-bottom">
+        <div class="game-action">
+          <p class="game-instructions">
+            Listen to the notes, then play them back in the same order.
+          </p>
+          <div class="game-result">
+            <p class="game-attempts"></p>
+            <p class="game-best-attempts" hidden></p>
+          </div>
+          <button type="button" class="game-restart" hidden>Restart exercise</button>
+          <button type="button" class="game-play">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+              <path d="m9 7 8 5-8 5Z" />
+            </svg>
+            <span class="game-play-label">Play melody</span>
+          </button>
         </div>
-        <button type="button" class="game-restart" hidden>Restart exercise</button>
-        <button type="button" class="game-play">
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
-            <path d="m9 7 8 5-8 5Z" />
-          </svg>
-          <span class="game-play-label">Play melody</span>
-        </button>
       </div>`;
+    // A new exercise starts without the previous exercise's message.
+    this.feedback.clear();
+    find(this.controls, '.game-bottom').prepend(this.feedback.element);
     find(this.controls, '.game-heading-progress').prepend(this.levelInfoButton);
     find(this.controls, '.level-number').textContent = String(exercise.level).padStart(2, '0');
     find(this.controls, '.exercise-title').textContent = exercise.title;
     find(this.controls, '.exercise-scale').textContent = `${scale.root} ${scale.type.name}`;
     this.progressIndicators = new GameProgressIndicators(find(this.controls, '.game-progress'), exercise.sequence);
+  }
+
+  /** Level title, plus a button to play the level when it is unlocked. */
+  private createLevelHeader(level: number, unlocked: boolean): HTMLElement {
+    const heading = document.createElement('h2');
+    heading.textContent = `Level ${level}`;
+    const header = document.createElement('div');
+    header.className = 'game-exercise-level-header';
+    header.append(heading);
+    if (unlocked) header.append(this.createLevelSelectButton(level));
+    return header;
+  }
+
+  private createLevelSelectButton(level: number): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'game-level-select';
+    button.dataset.level = String(level);
+    button.textContent = `Play level ${level}`;
+    button.disabled = this.isLevelChangeBlocked();
+    return button;
+  }
+
+  private handleLevelSelectClick(event: MouseEvent): void {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('.game-level-select');
+    if (!button || button.disabled || this.isLevelChangeBlocked()) return;
+    this.levelInfoDialog.close();
+    this.levelSelectHandler?.(Number(button.dataset.level));
+  }
+
+  /** The melody can be heard again until the player plays the first note of an attempt. */
+  private canPlayMelody(): boolean {
+    if (this.progressSaving || this.progressStatus === 'failed') return false;
+    if (this.playbackState === 'playing' || this.playbackState === 'finishing') return false;
+    return this.playbackState === 'ready' || this.notesPlayed === 0;
+  }
+
+  /** Changing level while a result is saving or the melody is playing would lose that result. */
+  private isLevelChangeBlocked(): boolean {
+    return this.progressSaving || this.playbackState === 'playing' || this.playbackState === 'finishing';
   }
 
   private handleControlsClick(event: MouseEvent): void {
@@ -419,12 +477,7 @@ export class GamePage {
   }
 
   private handlePlayClick(target: Element): boolean {
-    if (
-      !target.closest('.game-play')
-      || this.playbackState === 'playing'
-      || this.playbackState === 'finishing'
-      || this.progressStatus === 'failed'
-    ) return false;
+    if (!target.closest('.game-play') || !this.canPlayMelody()) return false;
     this.exercisePlayHandler?.();
     this.playHandler?.();
     return true;
@@ -454,16 +507,13 @@ export class GamePage {
   private updateActionState(): void {
     const playButton = this.controls.querySelector<HTMLButtonElement>('.game-play');
     const restartButton = this.controls.querySelector<HTMLButtonElement>('.game-restart');
-    if (playButton) {
-      playButton.disabled = this.progressSaving
-        || this.playbackState === 'playing'
-        || this.playbackState === 'finishing'
-        || this.progressStatus === 'failed';
-    }
+    if (playButton) playButton.disabled = !this.canPlayMelody();
     if (restartButton) restartButton.disabled = this.progressSaving;
-    this.levelNavigation.setDisabled(
-      this.progressSaving || this.playbackState === 'playing' || this.playbackState === 'finishing',
-    );
+    const levelChangeBlocked = this.isLevelChangeBlocked();
+    this.levelNavigation.setDisabled(levelChangeBlocked);
+    for (const button of this.exerciseList.querySelectorAll<HTMLButtonElement>('.game-level-select')) {
+      button.disabled = levelChangeBlocked;
+    }
   }
 }
 

@@ -7,6 +7,8 @@ export { PITCH_CLASSES } from './music/PitchClass';
 export type { PitchClass } from './music/PitchClass';
 export { Scale } from './music/Scale';
 export { ScaleType } from './music/ScaleType';
+export { SoundPreset } from './music/SoundPreset';
+export type { Waveform } from './music/SoundPreset';
 
 export type { Point } from './geometry/Point';
 export type { Layout } from './layouts/Layout';
@@ -25,6 +27,13 @@ export { HandFeatureExtractor } from './hand/HandFeatureExtractor';
 export { HandLandmark, LANDMARK_COUNT } from './hand/HandLandmark';
 export { pickHand } from './hand/pickHand';
 
+export type { TrackedFace } from './head/TrackedFace';
+export type { HeadFeatures } from './head/HeadFeatures';
+export { HeadFeatureExtractor } from './head/HeadFeatureExtractor';
+export { DEFAULT_HEAD_CALIBRATION, HeadCalibration, headCalibrationForSensitivity, headYawRange } from './head/HeadCalibration';
+export { STRAIGHT_AHEAD } from './head/HeadCalibration';
+export type { HeadPose } from './head/HeadCalibration';
+
 export { CalibrationProfile, DEFAULT_CALIBRATION_PROFILE, DEFAULT_SENSITIVITY, calibrationForSensitivity } from './calibration/CalibrationProfile';
 export { ControlCalibration } from './calibration/ControlCalibration';
 export { PointerSmoother, smoothingFor } from './calibration/PointerSmoother';
@@ -42,8 +51,9 @@ export {
   checkSaved,
   DEFAULT_PLAYER_SETTINGS,
   fromSaved,
+  playingSensitivity,
   SAVED_SETTINGS_VERSION,
   toSaved,
 } from './settings/PlayerSettings';
-export type { PlayerSettings, SavedSettings } from './settings/PlayerSettings';
+export type { PlayerSettings, PlayMode, SavedSettings } from './settings/PlayerSettings';
 export { cameraToView, type Size } from './calibration/cameraToView';

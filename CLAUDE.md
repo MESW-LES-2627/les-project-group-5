@@ -19,7 +19,7 @@ Guidance for AI coding assistants in this repository. Product scope: `docs/itera
 ## Architecture rules
 
 1. `domain` never imports outside libraries (MediaPipe, Fastify, the database) and never uses browser APIs. ESLint (`no-restricted-imports`, `no-restricted-globals`) and the domain `tsconfig` (no `DOM` lib) enforce this.
-2. MediaPipe sits behind a `HandTracker` interface. Only its adapter imports MediaPipe.
+2. MediaPipe sits behind the `HandTracker` and `FaceTracker` interfaces. Only their adapters import MediaPipe.
 3. Audio sits behind a `Synth` interface. Only its adapter uses the Web Audio API.
 4. `web` and `server` depend on `domain`. `domain` depends on nothing.
 5. Server: one folder per feature in `packages/server/src/features/<feature>/`, with `controller → service → repository` inside it. Services depend on repository interfaces. Features don't import each other; shared code goes in `shared/`. Only `Postgres*.ts` files and `shared/database/` import `pg`; only `*Controller.ts` and `app.ts` import Fastify (ESLint enforces both).

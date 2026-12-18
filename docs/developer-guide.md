@@ -24,7 +24,7 @@ flowchart LR
 **Why split it like this?**
 
 1. **Testing is easy.** A rule takes values and returns values, so a test needs no camera or speakers. Most of our tests run in milliseconds.
-2. **Libraries can be swapped.** MediaPipe is hidden behind the `HandTracker` interface, and Web Audio behind `Synth`. Replacing one means writing one new class. Nothing else changes.
+2. **Libraries can be swapped.** MediaPipe is hidden behind the `HandTracker` and `FaceTracker` interfaces, and Web Audio behind `Synth`. Replacing one means writing one new class. Nothing else changes.
 3. **You know where to look.** A wrong note is a rule problem (`domain`). No sound at all is probably an adapter problem (`web/src/audio`).
 
 ## 2. The real-time pipeline
@@ -109,7 +109,7 @@ These rules come from [CLAUDE.md](../CLAUDE.md). Most of them are **checked auto
 | # | Rule | How it's enforced | What you'll see if you break it |
 |---|---|---|---|
 | 1 | `domain` never imports outside libraries and never uses browser APIs | ESLint `no-restricted-imports` / `no-restricted-globals` on `packages/domain` ([eslint.config.js](../eslint.config.js)); the domain [tsconfig](../packages/domain/tsconfig.json) has no `DOM` lib, so `document` etc. don't even exist there | *"The domain must not use browser APIs. Put this in an adapter in the web package."* or a TypeScript error `Cannot find name 'document'` |
-| 2 | Only `MediaPipeHandTracker` imports MediaPipe | ESLint on `packages/web/src` | *"Only MediaPipeHandTracker may import MediaPipe. Use the HandTracker interface."* |
+| 2 | Only `MediaPipeHandTracker` and `MediaPipeFaceTracker` import MediaPipe | ESLint on `packages/web/src` | *"Only MediaPipeHandTracker and MediaPipeFaceTracker may import MediaPipe. Use the HandTracker or FaceTracker interface."* |
 | 3 | Only `WebAudioSynth` uses Web Audio | ESLint bans `AudioContext` elsewhere in web | *"Only WebAudioSynth may use the Web Audio API. Use the Synth interface."* |
 | 4 | `web` and `server` depend on `domain`; `domain` depends on nothing | ESLint bans imports of web/server from domain | *"The domain must not depend on the web or server packages."* |
 | 5 | Server: controller → service → repository; services use repository interfaces | ESLint bans Fastify outside `*Controller.ts` and `app.ts`, and `pg` outside `Postgres*.ts` and `shared/database/` | *"Only controllers (and app.ts) may use Fastify…"* |
@@ -194,6 +194,68 @@ describe('Scale', () => {                      // a group of tests about one thi
 **What must have tests** (from the [Definition of done](iterations/0/definition-of-done.md)): unit tests for every rule in `domain` (required); integration tests for every server route; a manual test (see the README checklist) for anything that depends on the camera or on sound.
 
 Run while you work: `npm run test:watch`. Run one file: `npx vitest run packages/domain/src/music/Scale.test.ts`.
+
+### Integration tests (server + real database)
+
+The tests above use fakes, so they can't catch a mistake in the SQL. **Integration tests** run the real route
+(`buildApp` + `app.inject`) with the real `Postgres*` repositories on a real, throwaway Postgres, so the routes,
+the SQL and the migrations are tested together.
+
+- A file is an integration test when its name ends in **`.integration.test.ts`** (for example
+  [`HealthController.integration.test.ts`](../packages/server/src/features/health/HealthController.integration.test.ts)).
+  It sits next to the file it tests, like the others.
+- They need **`TEST_DATABASE_URL`**. Without it they are **skipped**, so `npm test` still works without Docker.
+  On GitHub, CI starts a Postgres and runs them on every pull request.
+
+**Run them on your computer** (needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), open):
+
+```bash
+docker compose up -d instrument-test-db   # an empty Postgres only for tests, at localhost:5434
+
+# macOS / Linux / Git Bash
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5434/instrument_test npm test
+
+# Windows PowerShell
+$env:TEST_DATABASE_URL="postgresql://postgres:postgres@localhost:5434/instrument_test"; npm test
+```
+
+Add `--project integration` (`npx vitest run --project integration`) to run only the integration tests.
+`docker compose stop instrument-test-db` stops the database when you're done.
+
+**What happens when they run:**
+
+1. **Once, before all of them**, [`integrationSetup.ts`](../packages/server/src/shared/database/integrationSetup.ts)
+   deletes every table and runs every migration in `packages/server/migrations/`, in number order. A broken
+   migration fails the run.
+2. Integration test files run **one at a time** (they share one database). The unit tests still run in parallel.
+3. **Before each test**, call `emptyAllTables(pool)` in a `beforeEach`, so every test starts from empty tables
+   and doesn't depend on another test's rows.
+
+The helpers are in [`testDatabase.ts`](../packages/server/src/shared/database/testDatabase.ts). A new integration test file looks like this:
+
+```ts
+describe.skipIf(!TEST_DATABASE_URL)('POST /api/accounts', () => {   // skipped without a database
+  let pool: pg.Pool;
+  beforeAll(() => { pool = createTestPool(); });
+  beforeEach(() => emptyAllTables(pool));                            // clean tables for every test
+  afterAll(() => pool.end());
+
+  it('...', async () => { /* buildApp with the real Postgres* repositories, then app.inject(...) */ });
+});
+```
+
+To test a **route**, build the app with
+[`buildIntegrationApp(pool)`](../packages/server/src/integrationTestApp.ts): the same wiring as production
+(the same repositories and services as `createDependencies.ts`), except that emails are kept in `emails.sent` instead of sent.
+The same file has helpers for what most route tests need: `tokenFromLastEmail` (the token in a confirmation or
+reset link), `sessionCookieOf` and `signUpAndLogIn` (a logged-in user, through the real routes). See
+[`SessionController.integration.test.ts`](../packages/server/src/features/accounts/SessionController.integration.test.ts).
+
+To test **something that takes time** (an expired link or session), don't wait: move the date into the past
+with SQL, as in `UPDATE sessions SET expires_at = now() - interval '1 minute'`.
+
+> **Safety:** the tests delete every table, so `createTestPool()` refuses any database whose name doesn't end in
+> `_test`. Never point `TEST_DATABASE_URL` at Supabase or at your `instrument` development database.
 
 ## 8. How to add a feature
 

@@ -21,9 +21,12 @@ export class InstrumentPage {
   private readonly debug: HTMLElement | null;
   private readonly scaleName: HTMLElement;
   private readonly handName: HTMLElement;
+  private readonly playerLabel: HTMLElement;
   private cells = new Map<Degree, HTMLElement>();
   private selected: HTMLElement | null = null;
   private handLabel = 'right';
+  /** Head mode (US-E7-02): the texts talk about the head and the mouth instead of the hand. */
+  private headMode = false;
   private started = false;
 
   constructor(root: HTMLElement) {
@@ -55,7 +58,7 @@ export class InstrumentPage {
             <output class="volume-value">0%</output>
           </div>
           <div class="status-right">
-            <div class="hand-status"><span>Dominant hand</span><strong class="hand-name"> </strong></div>
+            <div class="hand-status"><span class="player-label">Dominant hand</span><strong class="hand-name"> </strong></div>
             <div class="connection">
               <span class="status-light server-status">Server: checking…</span>
               <span class="status-light database-status">Database: checking…</span>
@@ -77,6 +80,7 @@ export class InstrumentPage {
     this.debug?.removeAttribute('hidden');
     this.scaleName = find(root, '.scale-name');
     this.handName = find(root, '.hand-name');
+    this.playerLabel = find(root, '.player-label');
   }
 
   onStart(handler: () => void): void {
@@ -155,7 +159,7 @@ export class InstrumentPage {
   showInfo(scale: Scale, hand: Handedness): void {
     this.scaleName.textContent = `${scale.root} ${scale.type.name}`;
     this.handLabel = hand.toLowerCase();
-    this.handName.textContent = `${this.handLabel} hand`;
+    this.showPlayer();
   }
 
   /** Shows whether the server and its database can be reached. */
@@ -171,9 +175,22 @@ export class InstrumentPage {
   /** Shows which hand is selected, for the initial value or to correct the UI after a rejected change. */
   setHand(hand: Handedness): void {
     this.handLabel = hand.toLowerCase();
-    this.handName.textContent = `${this.handLabel} hand`;
+    this.showPlayer();
+  }
+
+  /** Switches the texts between playing with the hand and playing with the head. */
+  setHeadMode(on: boolean): void {
+    this.headMode = on;
+    this.showPlayer();
+  }
+
+  /** Shows what plays the instrument in the bottom bar and, before Start, in the status line. */
+  private showPlayer(): void {
+    const player = this.headMode ? 'head' : `${this.handLabel} hand`;
+    this.playerLabel.textContent = this.headMode ? 'Playing with' : 'Dominant hand';
+    this.handName.textContent = player;
     if (!this.started) {
-      this.setStatus(`Press Start, allow the camera, and play with your ${this.handLabel} hand.`);
+      this.setStatus(`Press Start, allow the camera, and play with your ${player}.`);
     }
   }
 
@@ -226,7 +243,13 @@ export class InstrumentPage {
         + `volume: ${Math.round(frame.volume * 100)}%  sounding: ${frame.sounding ? 'yes' : 'no'}`;
     }
 
-    this.setStatus(frame.handDetected ? HINT : `Show your ${this.handLabel} hand to the camera.`);
+    this.setStatus(this.hintFor(frame.handDetected));
+  }
+
+  /** What to do next: how to play, or what to show the camera when the hand (or the face) is lost. */
+  private hintFor(detected: boolean): string {
+    if (this.headMode) return detected ? HEAD_HINT : 'Show your face to the camera.';
+    return detected ? HINT : `Show your ${this.handLabel} hand to the camera.`;
   }
 }
 
@@ -238,6 +261,7 @@ function showLight(element: HTMLElement, name: string, online: boolean): void {
 
 /** The hint in the middle of the screen while playing; one line only. */
 const HINT = 'Move your hand over a note to play';
+const HEAD_HINT = 'Turn your head to a note and open your mouth to play';
 
 function find<T extends HTMLElement>(root: HTMLElement, selector: string): T {
   const element = root.querySelector<T>(selector);

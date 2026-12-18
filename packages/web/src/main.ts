@@ -3,6 +3,7 @@ import {
   DEFAULT_CALIBRATION_PROFILE,
   calibrationForSensitivity,
   HandFeatureExtractor,
+  HeadFeatureExtractor,
   Instrument,
   TwoColumnLayout,
   PadGridLayout,
@@ -10,6 +11,8 @@ import {
   Scale,
   type Layout,
   type LayoutKind,
+  type PlayMode,
+  playingSensitivity,
   CalibrationProfile,
   ControlCalibration,
 } from '@instrument/domain';
@@ -18,14 +21,17 @@ import { SoundOutput } from './audio/SoundOutput';
 import { WebAudioSynth } from './audio/WebAudioSynth';
 import { Camera, CameraError, type CameraProblem } from './camera/Camera';
 import { InstrumentLoop } from './instrument/InstrumentLoop';
+import { HeadInput } from './instrument/HeadInput';
 import { InstrumentPage } from './pages/InstrumentPage';
 import { MediaPipeHandTracker } from './tracking/MediaPipeHandTracker';
+import { MediaPipeFaceTracker } from './tracking/MediaPipeFaceTracker';
 import { SettingsStore } from './settings/SettingsStore';
 import { SettingsSync } from './settings/SettingsSync';
 import { SettingsPage } from './pages/SettingsPage';
 import { GamePage } from './pages/GamePage';
 import { loadExerciseConfigurations } from './game/exerciseData';
 import { GamePlaybackController } from './game/GamePlaybackController';
+import { MelodyPlayback } from './game/MelodyPlayback';
 import { GameProgressController } from './game/GameProgressController';
 import { SignUpPage } from './pages/SignUpPage';
 import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
@@ -122,7 +128,15 @@ const resendConfirmationPage = new ResendConfirmationPage(resendConfirmationRoot
 const forgotPasswordPage = new ForgotPasswordPage(forgotPasswordRoot);
 const resetPasswordPage = new ResetPasswordPage(resetPasswordRoot);
 const tracker = new MediaPipeHandTracker();
+// Head mode (US-E7-02): the face tracker replaces the hand tracker when the player chooses "Play with: Head"
+// (US-E7-03). Only the model of the chosen mode is loaded and run: each one is a few MB and slows down a phone.
+const faceTracker = new MediaPipeFaceTracker();
+const headInput = new HeadInput(faceTracker, new HeadFeatureExtractor());
+const activeTracker = () => (settings.playWith === 'head' ? faceTracker : tracker);
+const trackingName = () => (settings.playWith === 'head' ? 'Face tracking' : 'Hand tracking');
 const synth = new WebAudioSynth();
+synth.setPreset(settings.sound);
+const soundPreview = new MelodyPlayback(synth);
 const camera = new Camera();
 const instrument = new Instrument(layout);
 const loop = new InstrumentLoop(
@@ -133,6 +147,8 @@ const loop = new InstrumentLoop(
   page.video,
   settings.hand,
 );
+loop.setHeadInput(settings.playWith === 'head' ? headInput : null);
+page.setHeadMode(settings.playWith === 'head');
 const sound = new SoundOutput(synth, currentScale);
 loop.subscribe((frame) => {
   // Allow stop frames through even after a result is complete so a held note can be released.
@@ -143,7 +159,12 @@ loop.subscribe((frame) => {
   if (!gamePage.isPlayingMelody) page.render(frame);
 });
 
-let instrumentStarted = false, trackerNeedsReset = false;
+let instrumentStarted = false;
+// Trackers that failed while running: the next time one is loaded, it is reset first and retries on the CPU.
+// One per tracker, because the player may switch mode before pressing Try again.
+const trackersToReset = new Set<MediaPipeHandTracker | MediaPipeFaceTracker>();
+// False while the model of a newly chosen play mode loads, so the loop never asks a tracker that isn't ready.
+let trackerReady = true;
 const gamePlayback = new GamePlaybackController(
   synth,
   gamePage,
@@ -151,7 +172,7 @@ const gamePlayback = new GamePlaybackController(
   instrument,
   loop,
   sound,
-  () => instrumentStarted,
+  () => instrumentStarted && trackerReady,
   onInstrument,
 );
 const syncGameMode = () => {
@@ -165,7 +186,9 @@ const syncGameMode = () => {
 };
 syncGameMode();
 
-const handleRouteChange = () => {
+const handleRouteChange = (event?: HashChangeEvent) => {
+  const previousRoute = event ? new URL(event.oldURL).hash.split('?')[0] : '';
+  if (previousRoute === '#/settings' && routePath() !== '#/settings') soundPreview.cancel();
   const instrumentVisible = onInstrument();
   const gameVisible = routePath() === '#/game' && loggedInEmail !== null;
   if (!gameVisible) gameProgress.noteStopped();
@@ -187,16 +210,20 @@ void loadExerciseConfigurations()
     console.error('Could not load exercise configurations.', error);
     gameProgress.showExerciseLoadError(error instanceof Error ? error.message : String(error));
   });
-loop.subscribeError((error) => {
-  console.error('Instrument tracking stopped unexpectedly.', error);
+/** Stops the camera and the instrument after a tracking problem, and offers Try again. */
+const stopTracking = (message: string) => {
   loop.stop();
   instrument.update(null);
   sound.stop();
   camera.stop(page.video);
   instrumentStarted = false;
-  trackerNeedsReset = true;
-  page.setStatus('Hand tracking stopped. Press Try again to restart.');
+  trackersToReset.add(activeTracker());
+  page.setStatus(message);
   page.showStart('Try again');
+};
+loop.subscribeError((error) => {
+  console.error('Instrument tracking stopped unexpectedly.', error);
+  stopTracking(`${trackingName()} stopped. Press Try again to restart.`);
 });
 
 const applyLayout = () => {
@@ -242,7 +269,27 @@ settingsPage.setScale(settings.scale);
 settingsPage.onPitchChange((pitch) => settings.setPitch(pitch));
 settingsPage.onScaleChange((scale) => settings.setScale(scale));
 
-const applySensitivity = (sensitivity: number) => {
+settingsPage.setSound(settings.sound);
+settingsPage.onSoundChange((sound) => {
+  // Keep the preview in the browser's user-initiated change handler so audio can start.
+  soundPreview.cancel();
+  settings.setSound(sound);
+  void soundPreview.play(
+    new Scale(settings.pitch, settings.scale),
+    [1, 3, 5, 8],
+    () => {},
+    () => {},
+    (error: unknown) => console.error('Could not play the sound preview.', error),
+  );
+});
+settings.subscribeSound((sound) => {
+  synth.setPreset(sound);
+  settingsPage.setSound(sound);
+});
+
+// The slider only applies to head mode; the hand always plays at the default sensitivity (playingSensitivity).
+const applySensitivity = () => {
+  const sensitivity = playingSensitivity(settings);
   // The pointer follows the finger exactly (range 0 to 1), so the note plays where you see the finger.
   // Only the volume range still depends on the sensitivity.
   const volume = calibrationForSensitivity(sensitivity).openness;
@@ -250,8 +297,9 @@ const applySensitivity = (sensitivity: number) => {
     new CalibrationProfile(new ControlCalibration(0, 1), new ControlCalibration(0, 1), volume),
   );
   loop.setSensitivity(sensitivity);
+  headInput.setSensitivity(sensitivity);
 };
-applySensitivity(settings.sensitivity);
+applySensitivity();
 settings.subscribeSensitivity(applySensitivity);
 
 settingsPage.setSensitivity(settings.sensitivity);
@@ -265,9 +313,54 @@ settings.subscribeScale((scale) => settingsPage.setScale(scale));
 settings.subscribeLayout((kind) => settingsPage.setLayout(kind));
 settings.subscribeSensitivity((sensitivity) => settingsPage.setSensitivity(sensitivity));
 
-// Start loading the hand model right away, so Start is quicker. Errors are shown when Start is pressed.
-tracker.init().catch((error: unknown) => {
-  console.error('Could not preload the hand tracking model.', error);
+/** Loads the model of the chosen play mode, after resetting its tracker if it failed before. */
+const initActiveTracker = (): Promise<void> => {
+  const active = activeTracker();
+  if (trackersToReset.delete(active)) active.resetForRetry();
+  return active.init();
+};
+
+// Start loading the tracking model right away, so Start is quicker. Errors are shown when Start is pressed.
+const preloadTracker = () => {
+  initActiveTracker().catch((error: unknown) => {
+    console.error(`Could not preload the ${trackingName().toLowerCase()} model.`, error);
+  });
+};
+preloadTracker();
+
+// Switching between hand and head (US-E7-03). Before Start, only the new model is preloaded.
+// While playing, the loop pauses until the new model is loaded, then goes on with the same camera.
+const applyPlayWith = async (mode: PlayMode) => {
+  if (mode === 'head') headInput.recentre(); // the player is looking at the screen when they switch
+  loop.setHeadInput(mode === 'head' ? headInput : null);
+  page.setHeadMode(mode === 'head');
+  if (!instrumentStarted) {
+    preloadTracker();
+    return;
+  }
+  trackerReady = false;
+  loop.stop();
+  instrument.update(null);
+  sound.stop();
+  try {
+    await initActiveTracker();
+  } catch (error) {
+    if (settings.playWith !== mode) return; // the player switched again while this one was loading
+    console.error('Could not load the tracking model.', error);
+    trackerReady = true;
+    stopTracking(`${trackingName()} could not be loaded. Check your connection, then press Try again.`);
+    return;
+  }
+  if (settings.playWith !== mode) return;
+  trackerReady = true;
+  if (onInstrument()) loop.start();
+};
+settingsPage.setPlayWith(settings.playWith);
+settingsPage.onPlayWithChange((mode) => settings.setPlayWith(mode));
+settings.subscribePlayWith((mode) => {
+  settingsPage.setPlayWith(mode);
+  applySensitivity();
+  void applyPlayWith(mode);
 });
 
 // Show whether the server and its database are reachable. The instrument works either way;
@@ -394,28 +487,30 @@ const CAMERA_MESSAGES: Record<CameraProblem, string> = {
 page.onStart(async () => {
   page.setStartEnabled(false);
   try {
-    if (trackerNeedsReset) {
-      tracker.resetForRetry();
-      trackerNeedsReset = false;
-    }
     // Audio must be unlocked inside the click, before anything else is awaited.
     await synth.start();
     page.setStatus('Opening the camera…');
     await camera.open(page.video);
-    page.setStatus('Loading hand tracking…');
-    await tracker.init();
+    // The player may switch between hand and head while a model loads: wait for the model of the mode chosen now.
+    let loaded;
+    do {
+      loaded = activeTracker();
+      page.setStatus(`Loading ${trackingName().toLowerCase()}…`);
+      await initActiveTracker();
+    } while (loaded !== activeTracker());
   } catch (error) {
     camera.stop(page.video);
     page.setStatus(
       error instanceof CameraError
         ? CAMERA_MESSAGES[error.problem]
-        : 'Hand tracking could not be loaded. Check your connection, then press Try again.',
+        : `${trackingName()} could not be loaded. Check your connection, then press Try again.`,
     );
     page.showStart('Try again');
     return;
   }
   page.hideStart();
   page.setStatus('');
+  headInput.recentre(); // the player is looking at the screen after pressing Start
   instrumentStarted = true;
   if (onInstrument()) loop.start();
 });
