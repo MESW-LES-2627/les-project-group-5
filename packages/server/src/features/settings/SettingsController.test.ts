@@ -24,6 +24,7 @@ new SettingsController(new SettingsService(repository), createRequireUser(sessio
 afterAll(() => app.close());
 
 const CHOSEN = toSaved({
+  playWith: 'head',
   hand: 'Left',
   cameraPreview: false,
   pitch: 'D',

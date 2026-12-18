@@ -5,6 +5,7 @@ import { InMemorySettingsRepository } from './testDoubles';
 
 const NOW = new Date('2026-11-29T10:00:00Z');
 const CHOSEN = toSaved({
+  playWith: 'head',
   hand: 'Left',
   cameraPreview: false,
   pitch: 'F#',
@@ -47,6 +48,7 @@ describe('SettingsService', () => {
   it.each([
     ['an incomplete body', { hand: 'Left' }],
     ['an unknown layout', { ...CHOSEN, layout: 'single-box' }],
+    ['an unknown play mode', { ...CHOSEN, playWith: 'foot' }],
     ['a sensitivity above 1', { ...CHOSEN, sensitivity: 2 }],
     ['something that is not an object', 'settings'],
   ])('rejects %s and saves nothing', async (_case, body) => {

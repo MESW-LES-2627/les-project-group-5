@@ -2,6 +2,7 @@ import {
   PointerSmoother,
   pickHand,
   type CalibrationProfile,
+  type HandControls,
   type HandFeatureExtractor,
   type Handedness,
   type Instrument,
@@ -10,6 +11,7 @@ import {
   type Point,
 } from '@instrument/domain';
 import type { HandTracker } from '../tracking/HandTracker';
+import type { HeadInput } from './HeadInput';
 
 /** Something that receives every instrument frame, like the sound output or the page. */
 export type FrameListener = (frame: InstrumentFrame) => void;
@@ -22,6 +24,8 @@ const HAVE_CURRENT_DATA = 2;
  * The real-time loop: on every new camera frame it runs the pipeline
  *   tracker → dominant hand → features → calibration → instrument rules
  * and hands the resulting frame to every listener (sound, screen).
+ * In head mode the first steps come from a HeadInput (face → angles and mouth → calibration) instead;
+ * the smoothing, the instrument rules and the listeners stay the same.
  *
  * The loop doesn't know what the listeners do (Observer), so adding a new one,
  * like the game or a debug view, doesn't change this class.
@@ -32,6 +36,8 @@ export class InstrumentLoop {
   private animationFrame: number | null = null;
   private lastVideoTime = -1;
   private readonly smoothing: PointerSmoother = new PointerSmoother();
+  /** Set in head mode: the head plays instead of the hand. */
+  private head: HeadInput | null = null;
 
   constructor(
     private readonly tracker: HandTracker,
@@ -46,6 +52,12 @@ export class InstrumentLoop {
   setDominantHand(hand: Handedness): void {
     this.dominantHand = hand;
     this.smoothing.reset(); // reset smoothing, so the pointer doesn't jump
+  }
+
+  /** Plays with the head (US-E7-02), or with the hand again when given null. Takes effect on the next processed frame. */
+  setHeadInput(head: HeadInput | null): void {
+    this.head = head;
+    this.smoothing.reset(); // the head and the hand point at different places, so don't ease from one to the other
   }
 
   /** Changes the calibration profile. Takes effect on the next processed frame. */
@@ -105,16 +117,21 @@ export class InstrumentLoop {
     }
     this.lastVideoTime = this.video.currentTime;
 
-    const hand = pickHand(this.tracker.detect(this.video, nowMs), this.dominantHand);
-    // const raw = hand ? this.profile.apply(this.extractor.extract(hand)) : null;
-    const features = hand ? this.extractor.extract(hand) : null;
-    const raw = features ? this.profile.apply({ ...features, pointer: this.toViewPoint(features.pointer) }) : null;
+    const raw = this.head ? this.head.read(this.video, nowMs) : this.readHand(nowMs);
     if (!raw) this.smoothing.reset();
     const controls = raw ? { ...raw, pointer: this.smoothing.apply(raw.pointer) } : null;
     const frame = this.instrument.update(controls);
     for (const listener of this.listeners) {
       listener(frame);
     }
+  }
+
+  /** The dominant hand's controls in the current frame, before smoothing, or null when it is not in view. */
+  private readHand(nowMs: number): HandControls | null {
+    const hand = pickHand(this.tracker.detect(this.video, nowMs), this.dominantHand);
+    if (!hand) return null;
+    const features = this.extractor.extract(hand);
+    return this.profile.apply({ ...features, pointer: this.toViewPoint(features.pointer) });
   }
 
   /** Moves the pointer from the camera image to what the player sees on the stage (the video is cropped by object-fit: cover). */

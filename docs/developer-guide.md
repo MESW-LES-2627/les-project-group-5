@@ -24,7 +24,7 @@ flowchart LR
 **Why split it like this?**
 
 1. **Testing is easy.** A rule takes values and returns values, so a test needs no camera or speakers. Most of our tests run in milliseconds.
-2. **Libraries can be swapped.** MediaPipe is hidden behind the `HandTracker` interface, and Web Audio behind `Synth`. Replacing one means writing one new class. Nothing else changes.
+2. **Libraries can be swapped.** MediaPipe is hidden behind the `HandTracker` and `FaceTracker` interfaces, and Web Audio behind `Synth`. Replacing one means writing one new class. Nothing else changes.
 3. **You know where to look.** A wrong note is a rule problem (`domain`). No sound at all is probably an adapter problem (`web/src/audio`).
 
 ## 2. The real-time pipeline
@@ -109,7 +109,7 @@ These rules come from [CLAUDE.md](../CLAUDE.md). Most of them are **checked auto
 | # | Rule | How it's enforced | What you'll see if you break it |
 |---|---|---|---|
 | 1 | `domain` never imports outside libraries and never uses browser APIs | ESLint `no-restricted-imports` / `no-restricted-globals` on `packages/domain` ([eslint.config.js](../eslint.config.js)); the domain [tsconfig](../packages/domain/tsconfig.json) has no `DOM` lib, so `document` etc. don't even exist there | *"The domain must not use browser APIs. Put this in an adapter in the web package."* or a TypeScript error `Cannot find name 'document'` |
-| 2 | Only `MediaPipeHandTracker` imports MediaPipe | ESLint on `packages/web/src` | *"Only MediaPipeHandTracker may import MediaPipe. Use the HandTracker interface."* |
+| 2 | Only `MediaPipeHandTracker` and `MediaPipeFaceTracker` import MediaPipe | ESLint on `packages/web/src` | *"Only MediaPipeHandTracker and MediaPipeFaceTracker may import MediaPipe. Use the HandTracker or FaceTracker interface."* |
 | 3 | Only `WebAudioSynth` uses Web Audio | ESLint bans `AudioContext` elsewhere in web | *"Only WebAudioSynth may use the Web Audio API. Use the Synth interface."* |
 | 4 | `web` and `server` depend on `domain`; `domain` depends on nothing | ESLint bans imports of web/server from domain | *"The domain must not depend on the web or server packages."* |
 | 5 | Server: controller → service → repository; services use repository interfaces | ESLint bans Fastify outside `*Controller.ts` and `app.ts`, and `pg` outside `Postgres*.ts` and `shared/database/` | *"Only controllers (and app.ts) may use Fastify…"* |

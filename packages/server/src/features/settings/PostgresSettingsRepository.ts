@@ -3,6 +3,7 @@ import type pg from 'pg';
 import type { SettingsRepository } from './SettingsRepository';
 
 interface SettingsRow {
+  play_with: SavedSettings['playWith'];
   dominant_hand: SavedSettings['hand'];
   camera_preview: boolean;
   scale_root: SavedSettings['pitch'];
@@ -11,13 +12,13 @@ interface SettingsRow {
   sensitivity: number;
 }
 
-/** Stores settings in Postgres (table from migrations/002, values from migrations/004). */
+/** Stores settings in Postgres (table from migrations/002, values from migrations/004, play_with from migrations/006). */
 export class PostgresSettingsRepository implements SettingsRepository {
   constructor(private readonly pool: pg.Pool) {}
 
   async find(userId: string): Promise<SavedSettings | null> {
     const result = await this.pool.query<SettingsRow>(
-      `SELECT dominant_hand, camera_preview, scale_root, scale_type, layout, sensitivity
+      `SELECT play_with, dominant_hand, camera_preview, scale_root, scale_type, layout, sensitivity
        FROM user_settings WHERE user_id = $1`,
       [userId],
     );
@@ -25,6 +26,7 @@ export class PostgresSettingsRepository implements SettingsRepository {
     if (!row) return null;
     return {
       version: SAVED_SETTINGS_VERSION,
+      playWith: row.play_with,
       hand: row.dominant_hand,
       cameraPreview: row.camera_preview,
       pitch: row.scale_root,
@@ -38,9 +40,10 @@ export class PostgresSettingsRepository implements SettingsRepository {
     // One row per account: the first save inserts it, the next ones replace its values.
     await this.pool.query(
       `INSERT INTO user_settings
-         (user_id, dominant_hand, camera_preview, scale_root, scale_type, layout, sensitivity, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         (user_id, dominant_hand, camera_preview, scale_root, scale_type, layout, sensitivity, updated_at, play_with)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (user_id) DO UPDATE SET
+         play_with = EXCLUDED.play_with,
          dominant_hand = EXCLUDED.dominant_hand,
          camera_preview = EXCLUDED.camera_preview,
          scale_root = EXCLUDED.scale_root,
@@ -57,6 +60,7 @@ export class PostgresSettingsRepository implements SettingsRepository {
         settings.layout,
         settings.sensitivity,
         savedAt,
+        settings.playWith,
       ],
     );
   }
