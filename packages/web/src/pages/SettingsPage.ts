@@ -101,7 +101,7 @@ export class SettingsPage {
                 <label>Layout <select class="layout-select">${layoutOptions}</select></label>
               </div>
             </section>
-            <section class="sensitivity-section" hidden>
+            <section>
               <div class="section-title">
                 <h2>Sound</h2>
                 <p>Choose the sound used by the instrument and game.</p>
@@ -110,7 +110,8 @@ export class SettingsPage {
                 <label>Sound <select class="sound-select">${soundOptions}</select></label>
               </div>
             </section>
-            <section>
+            <!-- Hidden at first because the default play mode is the hand, which uses the default sensitivity. -->
+            <section class="sensitivity-section" hidden>
               <div class="section-title">
                 <h2>Sensitivity</h2>
                 <p>How far your head has to turn to cover all the pads.</p>
