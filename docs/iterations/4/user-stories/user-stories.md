@@ -8,6 +8,7 @@
 | US-E6-02 | Choose a sound in Settings and hear it | [Issue #144](https://github.com/MESW-LES-2627/les-project-group-5/issues/144) |
 | US-E7-01 | Play with more sounds | [Issue #133](https://github.com/MESW-LES-2627/les-project-group-5/issues/133) |
 | US-E7-02 | Play with my head and mouth | [Issue #139](https://github.com/MESW-LES-2627/les-project-group-5/issues/139) |
+| US-E7-03 | Choose hand or head mode in Settings | [Issue #140](https://github.com/MESW-LES-2627/les-project-group-5/issues/140) |
 | US-E8-01 | Play in more scales | [Issue #136](https://github.com/MESW-LES-2627/les-project-group-5/issues/136) |
 
 ### Tasks
