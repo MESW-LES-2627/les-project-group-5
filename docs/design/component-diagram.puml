@@ -41,10 +41,10 @@ node "Browser" #EFF6FF {
   component "Player App\n(instrument, game, settings\nand account pages)" as App
   component "Settings\n(SettingsStore)" as Set
   component "Settings Sync\n(SettingsSync)" as Sync
-  component "Game\n(exercises, attempts,\nmelody playback)" as Ear
-  component "Instrument\n(layouts, scale, notes)" as Instr
-  component "Hand Tracking" as Track
-  component "Sound" as Sound
+  component "Game\n(levels, attempts, stars,\nmelody playback)" as Ear
+  component "Instrument\n(layouts, scales, notes,\nhand or head input)" as Instr
+  component "Hand and Face Tracking\n(HandTracker, FaceTracker)" as Track
+  component "Sound\n(Synth, sound presets)" as Sound
   component "API client\n(ApiClient)" as Client
 }
 
@@ -55,7 +55,7 @@ node "Vercel" #ECFDF5 {
     () "Progress API\n(REST)" as PAPI
     () "Health API\n(GET /api/health)" as HAPI
     component "Accounts\n(sign up, confirmation,\npassword reset)" as Acc
-    component "Login and logout\n(session cookie)" as Login
+    component "Login and logout\n(session cookie, block\nafter repeated failures)" as Login
     component "Settings\n(saved settings)" as SSet
     component "Game Progress\n(exercise attempts)" as GP
     component "Health" as Health

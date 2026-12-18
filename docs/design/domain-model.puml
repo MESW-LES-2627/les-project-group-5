@@ -34,11 +34,21 @@ package "Playing" #EFF6FF {
     pointing position
     hand openness
   }
+  class HeadGesture as "Head Gesture" {
+    turn left or right, tilt up or down
+    from the resting position
+    mouth opening
+  }
   class Instrument
   class Preferences {
+    play with : Hand | Head
     dominant hand : Left | Right
     camera preview : on | off
-    sensitivity : 0 (Low)..1 (High)
+    sensitivity : 0 (Low)..1 (High), head only
+  }
+  class Sound {
+    name : Soft | Piano | Guitar | Flute | Strings
+    envelope and brightness
   }
   class Pad
   class Layout {
@@ -50,7 +60,7 @@ package "Playing" #EFF6FF {
   }
   class Scale {
     key : one of 12 note names
-    mode : Major | Natural minor
+    type : one of 12 (Major, Natural minor,\n  church modes, harmonic and melodic minor,\n  pentatonics, blues)
   }
   class Degree {
     number : 1..8
@@ -79,6 +89,7 @@ package "Game" #FFF7ED {
     status : In progress | Completed | Failed
     total attempts : number
     best attempts : 1..3
+    /stars : 4 − best attempts
   }
   class Attempt {
     result : Completed | Failed
@@ -96,6 +107,7 @@ package "Game" #FFF7ED {
 ' Player and the three areas
 Player "1" -down- "1" CalibrationProfile : calibrated with >
 Player "1" -down- "*" HandGesture : makes >
+Player "1" -down- "*" HeadGesture : makes >
 Player "1" -down- "1" Instrument : plays >
 Player "1" -down- "1" Preferences : chooses >
 Player "1" -down- "0..1" Account : owns >
@@ -104,8 +116,12 @@ Player "1" -down- "*" ExerciseProgress : has >
 ' Playing
 CalibrationProfile "1" -right- "*" HandGesture : normalizes >
 HandGesture "*" -down- "0..1" Pad : points at >
-Preferences "*" -down- "1" Scale : chosen key and mode >
+HeadGesture "*" -down- "0..1" Pad : points at >
+CalibrationProfile "1" -- "*" HeadGesture : normalizes >
+Preferences "*" -down- "1" Scale : chosen key and type >
 Preferences "*" -down- "1" Layout : chosen layout >
+Preferences "*" -down- "1" Sound : chosen sound >
+Instrument "1" -down- "1" Sound : sounds like >
 Preferences .left.> Instrument : configures
 Preferences "*" -- "1" CalibrationProfile : sensitivity scales >
 Instrument "1" -down- "1" Layout : arranged as >
