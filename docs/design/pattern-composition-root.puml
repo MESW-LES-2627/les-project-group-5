@@ -1,0 +1,70 @@
+@startuml
+' Look: soft colours, rounded corners, curved lines, small grey labels.
+skinparam shadowing false
+skinparam roundCorner 12
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam classFontStyle bold
+skinparam classAttributeFontSize 12
+skinparam ArrowColor #6B7280
+skinparam ArrowThickness 1.1
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #4B5563
+skinparam packageStyle rectangle
+skinparam packageBorderColor #9CA3AF
+skinparam noteBackgroundColor #FFFBEB
+skinparam noteBorderColor #D6C9A0
+skinparam noteFontSize 11
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #6B7280
+  StereotypeFontColor #6B7280
+}
+skinparam nodesep 45
+skinparam ranksep 45
+hide empty members
+title Composition Root — server
+
+class "main.ts" as Main <<composition root>> {
+  local development
+}
+class "vercel.ts" as Vercel <<composition root>> {
+  deployed function
+}
+class "createDependencies(config)" as Deps <<object graph>> {
+  + creates the pool, repositories,\n  policies, services, email sender
+}
+class "buildApp(dependencies)" as App {
+  + routes and controllers
+}
+class SessionService {
+  - repository : SessionRepository
+  - policy : LoginAttemptPolicy
+}
+interface SessionRepository
+class PostgresSessionRepository
+class LoginAttemptPolicy
+interface EmailSender
+class SmtpEmailSender
+class ConsoleEmailSender
+
+Main -down-> Deps
+Vercel -down-> Deps
+Main -right-> App
+Vercel -right-> App
+Deps ..> SessionService : new
+Deps ..> PostgresSessionRepository : new
+Deps ..> LoginAttemptPolicy : new
+Deps ..> SmtpEmailSender : new (if SMTP is set)
+Deps ..> ConsoleEmailSender : new (otherwise)
+SessionService -down-> SessionRepository : constructor
+SessionService -down-> LoginAttemptPolicy : constructor
+PostgresSessionRepository .up.|> SessionRepository
+SmtpEmailSender .up.|> EmailSender
+ConsoleEmailSender .up.|> EmailSender
+note bottom of SessionService
+  Services never call "new" on what they use:
+  they receive it in the constructor.
+end note
+@enduml
